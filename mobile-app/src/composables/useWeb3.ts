@@ -63,7 +63,7 @@ export function useWeb3() {
       contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, provider);
       return true;
     } catch (err) {
-      error.value = 'Failed to connect to blockchain';
+      error.value = 'Failed to connect to block-chain';
       console.error(err);
       return false;
     }

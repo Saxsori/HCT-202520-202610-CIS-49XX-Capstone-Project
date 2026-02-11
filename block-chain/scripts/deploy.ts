@@ -1,19 +1,17 @@
 import { network } from "hardhat";
 import fs from "fs";
 import path from "path";
-
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Connect to localhost network
 const { ethers } = await network.connect({
-  network: "localhost",
+  network: "hardhat",
 });
 
 async function main() {
-  console.log("Deploying MessageStorage contract...");
+  console.log("🚀 Starting deployment...");
   
   const MessageStorage = await ethers.getContractFactory("MessageStorage");
   const messageStorage = await MessageStorage.deploy();
@@ -22,10 +20,12 @@ async function main() {
 
   const address = await messageStorage.getAddress();
   
-  console.log("MessageStorage deployed to:", address);
+  console.log("✅ MessageStorage deployed to:", address);
   
-  // Save the contract address and ABI for Expo
-  const contractsDir = path.join(__dirname, "..", "..", "mobile-app", "contracts");
+  // Check if outputs directory exists (for Docker volume mount)
+  const contractsDir = fs.existsSync('/app/outputs') 
+    ? '/app/outputs'  // Docker
+    : path.join(__dirname, "..", "..", "mobile-app", "src", "contracts"); // Local
   
   if (!fs.existsSync(contractsDir)) {
     fs.mkdirSync(contractsDir, { recursive: true });
@@ -37,6 +37,8 @@ async function main() {
     JSON.stringify({ MessageStorage: address }, null, 2)
   );
   
+  console.log("📝 Contract address saved");
+  
   // Save ABI
   const artifactPath = path.join(__dirname, "..", "artifacts", "contracts", "MessageStorage.sol", "MessageStorage.json");
   const artifactData = JSON.parse(fs.readFileSync(artifactPath, "utf8"));
@@ -46,10 +48,12 @@ async function main() {
     JSON.stringify(artifactData, null, 2)
   );
   
-  console.log("✅ Contract address and ABI saved to mobile-app/contracts/");
+  console.log("📝 Contract ABI saved");
+  console.log("✅ Deployment complete!");
+  console.log(`📍 Contract files available at: ${contractsDir}`);
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error("❌ Deployment failed:", error);
   process.exitCode = 1;
 });

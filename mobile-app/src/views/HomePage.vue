@@ -37,7 +37,7 @@ import { useWeb3 } from '@/composables/useWeb3';
 
 const { currentMessage, loading, getMessage, setMessage, listenToMessages } = useWeb3();
 const newMessage = ref('');
-const privateKey = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
+const privateKey = '0xc526ee95bf44d8fc405a158bb884d9d1238d99f0612e9f33d006bb0789009aaa';
 
 onMounted(async () => {
   await getMessage();

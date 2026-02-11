@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  hardhat:
+    build:
+      context: ./block-chain
+      dockerfile: dev.dockerfile
+    container_name: hardhat-node
+    # ports:
+    #   - "8545:8545"
+    networks:
+      - dapp-network
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - ./block-chain:/app
+      - blockchain-artifacts:/app/artifacts
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8545"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+
+  deploy:
+    build:
+      context: ./block-chain
+      dockerfile: dev.dockerfile
+    container_name: contract-deployer
+    depends_on:
+      hardhat:
+        condition: service_healthy
+    networks:
+      - dapp-network
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - ./blockchain:/app
+      - blockchain-artifacts:/app/artifacts
+      - ./mobile-app/src/contracts:/app/outputs
+    command: >
+      sh -c "
+        echo '⏳ Deploying contracts...' &&
+        npx hardhat run scripts/deploy.ts --network hardhat &&
+        echo '✅ Contracts deployed successfully!'
+      "
+    restart: "no"
+  mobile-app:
+    build:
+      context: ./mobile-app
+      dockerfile: dev.dockerfile
+    container_name: ionic-vue-app
+    ports:
+      - "5173:5173"
+    networks:
+      - dapp-network
+    depends_on:
+      deploy:
+        condition: service_completed_successfully
+    volumes:
+      - ./mobile-app:/app
+      - /app/node_modules
+    environment:
+      - VITE_HARDHAT_URL=http://hardhat:8545
+      - CHOKIDAR_USEPOLLING=true
+    restart: always
+
+networks:
+  dapp-network:
+    driver: bridge
+
+volumes:
+  blockchain-artifacts:

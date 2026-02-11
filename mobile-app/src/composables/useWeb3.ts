@@ -59,7 +59,7 @@ export function useWeb3() {
   const initProvider = () => {
     try {
       // Connect to Hardhat local network
-      provider = new ethers.JsonRpcProvider('http://127.0.0.1:8545');
+      provider = new ethers.JsonRpcProvider('http://hardhat:8545');
       contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, provider);
       return true;
     } catch (err) {
@@ -123,8 +123,18 @@ export function useWeb3() {
       if (!initProvider()) return;
     }
 
-    contract!.on('MessageUpdated', (newMessage: string) => {
+    contract!.on('MessageUpdated', async (newMessage: string) => {
       console.log('Message updated event received:', newMessage);
+    const events = await contract!.queryFilter('MessageUpdated');
+    events.forEach((event, index) => {
+		if (event instanceof ethers.EventLog) {
+		console.log(`Change #${index + 1}:`);
+		console.log(`  Message: ${event.args.newMessage}`);
+		console.log(`  Block: ${event.blockNumber}`);
+		console.log(`  Transaction: ${event.transactionHash}`);
+		console.log('---');
+		}
+    });
       currentMessage.value = newMessage;
     });
   };

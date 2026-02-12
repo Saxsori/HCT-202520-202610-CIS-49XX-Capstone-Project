@@ -4,14 +4,10 @@ RUN apk add --no-cache curl
 
 WORKDIR /app
 
-# Install dependencies
-COPY package*.json ./
-RUN npm install
-
-# Copy everything
 COPY . .
 
-# Compile contracts
+RUN npm install
+
 RUN npx hardhat compile
 
 EXPOSE 8545

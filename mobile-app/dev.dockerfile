@@ -2,12 +2,12 @@ FROM node:24-alpine
 
 WORKDIR /app
 
+COPY . .
+
 # Install dependencies
-COPY package*.json ./
 RUN npm install
 
 # Copy everything
-COPY . .
 
 # Expose ports
 # 5173 - Vite dev server

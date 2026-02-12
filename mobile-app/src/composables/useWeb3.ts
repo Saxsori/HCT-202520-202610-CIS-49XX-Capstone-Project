@@ -59,7 +59,7 @@ export function useWeb3() {
   const initProvider = () => {
     try {
       // Connect to Hardhat local network
-      provider = new ethers.JsonRpcProvider('http://hardhat:8545');
+      provider = new ethers.JsonRpcProvider('http://localhost:8545');
       contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, provider);
       return true;
     } catch (err) {

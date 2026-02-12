@@ -1,20 +1,19 @@
-version: '3.8'
 
 services:
   hardhat:
     build:
       context: ./block-chain
       dockerfile: dev.dockerfile
-    container_name: hardhat-node
-    # ports:
-    #   - "8545:8545"
+    image: hardhat:latest
+    container_name: hardhat
+    ports:
+      - "8545:8545"
     networks:
       - dapp-network
     environment:
       - NODE_ENV=development
     volumes:
       - ./block-chain:/app
-      - blockchain-artifacts:/app/artifacts
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8545"]
       interval: 10s
@@ -23,9 +22,7 @@ services:
     restart: always
 
   deploy:
-    build:
-      context: ./block-chain
-      dockerfile: dev.dockerfile
+    image: hardhat:latest
     container_name: contract-deployer
     depends_on:
       hardhat:
@@ -35,13 +32,12 @@ services:
     environment:
       - NODE_ENV=development
     volumes:
-      - ./blockchain:/app
-      - blockchain-artifacts:/app/artifacts
+      - ./block-chain:/app
       - ./mobile-app/src/contracts:/app/outputs
     command: >
       sh -c "
         echo '⏳ Deploying contracts...' &&
-        npx hardhat run scripts/deploy.ts --network hardhat &&
+        npx hardhat run scripts/deploy.ts --network docker &&
         echo '✅ Contracts deployed successfully!'
       "
     restart: "no"
@@ -69,5 +65,3 @@ networks:
   dapp-network:
     driver: bridge
 
-volumes:
-  blockchain-artifacts:

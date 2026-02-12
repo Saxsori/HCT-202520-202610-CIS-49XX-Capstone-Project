@@ -32,6 +32,10 @@ export default defineConfig({
       type: "http",
       url: "http://127.0.0.1:8545",
     },
+	docker: {
+	  type: "http",
+	  url: "http://hardhat:8545",
+	},
     sepolia: {
       type: "http",
       chainType: "l1",

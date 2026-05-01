@@ -13,14 +13,14 @@ const { ethers } = await network.connect({
 async function main() {
   console.log("🚀 Starting deployment...");
   
-  const MessageStorage = await ethers.getContractFactory("MessageStorage");
-  const messageStorage = await MessageStorage.deploy();
+  const EnergyTracker = await ethers.getContractFactory("EnergyTracker");
+  const energyTracker = await EnergyTracker.deploy();
 
-  await messageStorage.waitForDeployment();
+  await energyTracker.waitForDeployment();
 
-  const address = await messageStorage.getAddress();
+  const address = await energyTracker.getAddress();
   
-  console.log("✅ MessageStorage deployed to:", address);
+  console.log("✅ EnergyTracker deployed to:", address);
   
   // Check if outputs directory exists (for Docker volume mount)
   const contractsDir = fs.existsSync('/app/outputs') 
@@ -34,17 +34,17 @@ async function main() {
   // Save contract address
   fs.writeFileSync(
     path.join(contractsDir, "contract-address.json"),
-    JSON.stringify({ MessageStorage: address }, null, 2)
+    JSON.stringify({ EnergyTracker: address }, null, 2)
   );
   
   console.log("📝 Contract address saved");
   
   // Save ABI
-  const artifactPath = path.join(__dirname, "..", "artifacts", "contracts", "MessageStorage.sol", "MessageStorage.json");
+  const artifactPath = path.join(__dirname, "..", "artifacts", "contracts", "EnergyTracker.sol", "EnergyTracker.json");
   const artifactData = JSON.parse(fs.readFileSync(artifactPath, "utf8"));
   
   fs.writeFileSync(
-    path.join(contractsDir, "MessageStorage.json"),
+    path.join(contractsDir, "EnergyTracker.json"),
     JSON.stringify(artifactData, null, 2)
   );
   

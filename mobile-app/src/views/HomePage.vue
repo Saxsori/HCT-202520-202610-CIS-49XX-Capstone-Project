@@ -1,85 +1,56 @@
 <template>
   <ion-page>
-    <ion-content class="home">
-      <h1>Energy Dashboard ⚡ (Live)</h1>
+    <ion-header>
+      <ion-toolbar>
+        <ion-title>Message Listener</ion-title>
+      </ion-toolbar>
+    </ion-header>
 
-      <div class="card">
-        <h2>Live Energy Status</h2>
+    <ion-content class="ion-padding">
+      <ion-card>
+        <ion-card-header>
+          <ion-card-title>Current Message</ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+			<div v-if="latestStatus">
+				<p><strong>Generation:</strong> {{ latestStatus.generation }} kWh</p>
+				<p><strong>Consumption:</strong> {{ latestStatus.consumption }} kWh </p>
 
-        <p>Generation: {{ energy.generation }} kW</p>
-        <p>Consumption: {{ energy.consumption }} kW</p>
-        <p>Net: {{ energy.net }} kW</p>
+				<p><strong>Timestamp:</strong> {{ new Date(latestStatus.timestamp * 1000).toLocaleString() }}</p>
+			</div>
+        </ion-card-content>
+      </ion-card>
 
-        <div style="margin-top: 20px; height: 300px;">
-          <EnergyChart
-            :generation="energy.generation"
-            :consumption="energy.consumption"
-          />
-        </div>
-      </div>
+      <!-- <ion-item>
+        <ion-label position="stacked">New Message</ion-label>
+        <ion-input v-model="newMessage"></ion-input>
+      </ion-item> -->
+
+      <!-- <ion-button expand="block" @click="updateMessage" :disabled="loading">
+        Update Message
+      </ion-button> -->
     </ion-content>
   </ion-page>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from "vue"
-import { IonPage, IonContent } from "@ionic/vue"
-import EnergyChart from "../../component/EnergyChart.vue"
-import { contract, web3, subscribeEnergyUpdates } from "@/services/blockchain"
+import { ref, onMounted } from 'vue';
+import { IonPage, IonHeader, IonToolbar, IonTitle, IonContent, 
+         IonCard, IonCardHeader, IonCardTitle, IonCardContent,
+         IonItem, IonLabel, IonInput, IonButton } from '@ionic/vue';
+import { useEnergyTracker } from '@/composables/useWeb3';
 
-// ⚡ state
-const wallet = ref("")
+const { latestStatus, listenToEnergyEvents, stopListening } = useEnergyTracker();
+const newMessage = ref('');
+const privateKey = '0xc526ee95bf44d8fc405a158bb884d9d1238d99f0612e9f33d006bb0789009aaa';
 
-const energy = ref({
-  generation: 0,
-  consumption: 0,
-  net: 0
-})
-
-let subscription: any = null
-
-// 📦 load wallet
-const loadWallet = async () => {
-  const accounts = await web3.eth.getAccounts()
-  wallet.value = accounts[1]
-}
-
-// 📦 load initial data
-const loadBlockchainData = async () => {
-  const data: any = await contract.methods
-    .getHousehold(wallet.value)
-    .call()
-
-  energy.value = {
-    generation: Number(data.currentGeneration),
-    consumption: Number(data.currentConsumption),
-    net: Number(data.currentNetPower)
-  }
-}
-
-// ⚡ REAL-TIME LISTENER (CLEAN FIX)
-const subscribeToEvents = () => {
-  subscription = subscribeEnergyUpdates((data) => {
-    energy.value.generation = Number(data.generation)
-    energy.value.consumption = Number(data.consumption)
-    energy.value.net = Number(data.netPower)
-
-    console.log("⚡ LIVE UPDATE RECEIVED")
-  })
-}
-
-// lifecycle
 onMounted(async () => {
-  await loadWallet()
-  await loadBlockchainData()
-  subscribeToEvents()
+//   await getMessage();
+  listenToEnergyEvents();
+});
 
-  console.log("📡 Listening for updates...")
-})
-
-onBeforeUnmount(() => {
-  if (subscription?.unsubscribe) {
-    subscription.unsubscribe()
-  }
-})
+// const updateMessage = async () => {
+//   await setMessage(newMessage.value, privateKey);
+//   newMessage.value = '';
+// };
 </script>

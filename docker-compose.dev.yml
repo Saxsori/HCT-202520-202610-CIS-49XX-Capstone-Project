@@ -1,48 +1,49 @@
 
 services:
-  # hardhat:
-  #   build:
-  #     context: ./block-chain
-  #     dockerfile: dev.dockerfile
-  #   image: hardhat:latest
-  #   container_name: hardhat
-  #   ports:
-  #     - "8545:8545"
-  #   networks:
-  #     - dapp-network
-  #   environment:
-  #     - NODE_ENV=development
-  #   volumes:
-  #     - ./block-chain:/app
-  #     - /app/node_modules
-  #   healthcheck:
-  #     test: ["CMD", "curl", "-f", "http://localhost:8545"]
-  #     interval: 10s
-  #     timeout: 5s
-  #     retries: 5
-  #   restart: always
+  hardhat:
+    build:
+      context: ./block-chain
+      dockerfile: dev.dockerfile
+    image: hardhat:latest
+    container_name: hardhat
+    ports:
+      - "8545:8545"
+    networks:
+      - dapp-network
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - ./block-chain:/app
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8545"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
 
-  # deploy:
-  #   image: hardhat:latest
-  #   container_name: contract-deployer
-  #   depends_on:
-  #     hardhat:
-  #       condition: service_healthy
-  #   networks:
-  #     - dapp-network
-  #   environment:
-  #     - NODE_ENV=development
-  #   volumes:
-  #     - ./block-chain:/app
-  #     - ./mobile-app/src/contracts:/app/outputs
-  #     - /app/node_modules
-  #   command: >
-  #     sh -c "
-  #       echo '⏳ Deploying contracts...' &&
-  #       npx hardhat run scripts/deploy.ts --network docker &&
-  #       echo '✅ Contracts deployed successfully!'
-  #     "
-  #   restart: "no"
+  deploy:
+    image: hardhat:latest
+    # container_name: contract-deployer
+    depends_on:
+      hardhat:
+        condition: service_healthy
+    networks:
+      - dapp-network
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - ./block-chain:/app
+      - ./mobile-app/src/contracts:/app/outputs
+      - ./relayer/src/contracts:/app/outputs
+      - /app/node_modules
+    command: >
+      sh -c "
+        echo '⏳ Deploying contracts...' &&
+        npx hardhat run scripts/deploy.ts --network docker &&
+        echo '✅ Contracts deployed successfully!'
+      "
+    restart: "no"
 
   mobile-app:
     build:
@@ -53,9 +54,9 @@ services:
       - "5173:5173"
     networks:
       - dapp-network
-    # depends_on:
-    #   deploy:
-    #     condition: service_completed_successfully
+    depends_on:
+      deploy:
+        condition: service_completed_successfully
     volumes:
       - ./mobile-app:/app
       - /app/node_modules
@@ -103,6 +104,8 @@ services:
     depends_on:
       influxdb:
         condition: service_healthy
+      deploy:
+        condition: service_completed_successfully
     environment:
       - NODE_ENV=development
       - INFLUXDB_URL=http://influxdb:8086
@@ -110,8 +113,8 @@ services:
       - INFLUXDB_ORG=myorg
       - INFLUXDB_BUCKET=mybucket
     volumes:
-      - ./relayer/src:/app/src          
-      - /app/node_modules               
+      - ./relayer:/app          
+      - /app/node_modules             
     restart: always
 
   simulator:

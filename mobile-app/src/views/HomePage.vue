@@ -78,6 +78,15 @@ import { Chart as ChartJS, Title, Tooltip, Legend, LineElement, CategoryScale, L
 import { Line } from 'vue-chartjs'
 import { IonPage, IonHeader, IonToolbar, IonTitle, IonContent } from '@ionic/vue'
 import { useHouseholdWebSocket } from '@/composables/useHouseholdWebSocket'
+import { onMounted } from 'vue';
+import { useEnergySettlement } from '@/composables/useWeb3';
+
+const { error, listenToEnergyEvents } = useEnergySettlement();
+
+onMounted(() => {
+  listenToEnergyEvents();
+});
+
 
 ChartJS.register(Title, Tooltip, Legend, LineElement, Filler, CategoryScale, LinearScale, PointElement)
 

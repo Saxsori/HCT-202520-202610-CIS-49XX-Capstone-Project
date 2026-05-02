@@ -2,23 +2,202 @@
 <html>
 <head>
     <title>Register</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: #0f1117;
+            font-family: system-ui, sans-serif;
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+
+        .card {
+            background: #1a1d27;
+            border: 1px solid #2a2d3a;
+            border-radius: 16px;
+            padding: 2rem;
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .brand { font-size: 11px; color: #4ade80; letter-spacing: 1px; margin-bottom: 6px; }
+        h2 { font-size: 22px; font-weight: 600; color: #fff; margin-bottom: 2rem; }
+
+        .field { margin-bottom: 1.25rem; }
+
+        label.lbl {
+            display: block;
+            font-size: 12px;
+            color: #888;
+            letter-spacing: .5px;
+            margin-bottom: 6px;
+        }
+
+        input[type=text], input[type=email] {
+            width: 100%;
+            background: #0f1117;
+            border: 1px solid #2a2d3a;
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: #e0e0e0;
+            font-size: 14px;
+            outline: none;
+            transition: border .2s;
+        }
+
+        input[type=text]:focus, input[type=email]:focus { border-color: #4ade80; }
+        input.invalid { border-color: #ef4444; }
+
+        p.err { display: none; color: #ef4444; font-size: 12px; margin-top: 5px; }
+        form.submitted input:invalid + p.err { display: block; }
+
+        .cb-group { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+
+        .cb-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            color: #ccc;
+            cursor: pointer;
+        }
+
+        .cb-label input[type=checkbox] {
+            width: 16px;
+            height: 16px;
+            accent-color: #4ade80;
+            cursor: pointer;
+        }
+
+        #vulnErr { display: none; color: #ef4444; font-size: 12px; margin-top: 6px; }
+
+        .btn {
+            width: 100%;
+            margin-top: 1.5rem;
+            padding: 12px;
+            background: #4ade80;
+            color: #0f1117;
+            border: none;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity .2s;
+        }
+
+        .btn:hover { opacity: .85; }
+
+        .server-err {
+            background: #2a1515;
+            border: 1px solid #7f1d1d;
+            color: #ef4444;
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 13px;
+            margin-bottom: 1.25rem;
+        }
+    </style>
 </head>
 <body>
-    <h2>Create an account</h2>
-    {% if error %}
-        <p style="color: red;">{{ error }}</p>
-    {% endif %}
-    <form method="post" action="/register-form">
-        <label>Username:</label><br>
-        <input type="text" name="username" required><br><br>
+    <div class="card">
+        <div class="brand">ENERGY</div>
+        <h2>Register household</h2>
 
-        <label>Email:</label><br>
-        <input type="email" name="email" required><br><br>
+        {% if error %}
+            <div class="server-err">{{ error }}</div>
+        {% endif %}
 
-        <label>Password:</label><br>
-        <input type="password" name="password" required><br><br>
+        <form method="post" action="/register-form" novalidate id="form">
 
-        <button type="submit">Register</button>
-    </form>
+            <div class="field">
+                <label class="lbl">First name</label>
+                <input type="text" name="firstName" id="firstName" placeholder="Jane" required>
+                <p class="err" id="firstNameErr">First name is required</p>
+            </div>
+
+            <div class="field">
+                <label class="lbl">Last name</label>
+                <input type="text" name="lastName" id="lastName" placeholder="Smith" required>
+                <p class="err" id="lastNameErr">Last name is required</p>
+            </div>
+
+            <div class="field">
+                <label class="lbl">Email</label>
+                <input type="email" name="email" id="email" placeholder="jane@example.com" required>
+                <p class="err" id="emailErr">Please enter a valid email</p>
+            </div>
+
+            <div class="field">
+                <label class="lbl">Household location</label>
+                <input type="text" name="HouseholdLocation" id="HouseholdLocation" placeholder="123 Main St, City" required>
+                <p class="err" id="locationErr">Household location is required</p>
+            </div>
+
+            <div class="field">
+                <label class="lbl">Vulnerability flags <span style="color:#555;font-size:11px">(select all that apply)</span></label>
+                <div class="cb-group">
+                    <label class="cb-label">
+                        <input type="checkbox" name="vulnerabilityFlag" value="Children"> Children
+                    </label>
+                    <label class="cb-label">
+                        <input type="checkbox" name="vulnerabilityFlag" value="Elderly"> Elderly
+                    </label>
+                    <label class="cb-label">
+                        <input type="checkbox" name="vulnerabilityFlag" value="Medical Equipment"> Medical Equipment
+                    </label>
+                </div>
+                <p id="vulnErr">Please select at least one option</p>
+            </div>
+
+            <button type="submit" class="btn">Register Household</button>
+        </form>
+    </div>
+
+    <script>
+        const form = document.getElementById('form');
+
+        form.addEventListener('submit', function(e) {
+            // Track overall validity — if any field fails, prevent form submission
+            let valid = true;
+
+            // Define all text input fields to validate with their error message IDs and check functions
+            const fields = [
+                { id: 'firstName',         errId: 'firstNameErr', check: v => v.trim() !== '' },
+                { id: 'lastName',          errId: 'lastNameErr',  check: v => v.trim() !== '' },
+                // Simple email regex: checks for "text@text.text" format. Server must validate more strictly.
+                { id: 'email',             errId: 'emailErr',     check: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) },
+                { id: 'HouseholdLocation', errId: 'locationErr',  check: v => v.trim() !== '' },
+            ];
+
+            // Loop through each field and run its validation check
+            fields.forEach(f => {
+                const input = document.getElementById(f.id);
+                const err   = document.getElementById(f.errId);
+                // If validation fails, mark input with red border and show error message
+                if (!f.check(input.value)) {
+                    input.classList.add('invalid');
+                    err.style.display = 'block';
+                    valid = false;
+                } else {
+                    // If validation passes, remove red border and hide error message
+                    input.classList.remove('invalid');
+                    err.style.display = 'none';
+                }
+            });
+
+            // Check if at least one vulnerability checkbox is selected
+            const checked = form.querySelectorAll('input[name="vulnerabilityFlag"]:checked').length > 0;
+            // Show error if no checkboxes are selected, hide if at least one is checked
+            document.getElementById('vulnErr').style.display = checked ? 'none' : 'block';
+            if (!checked) valid = false;
+
+            // If any validation failed, stop the form from submitting to the server
+            if (!valid) e.preventDefault();
+            else form.classList.add('submitted'); // Mark form as submitted for any CSS
+        });
+    </script>
 </body>
 </html>

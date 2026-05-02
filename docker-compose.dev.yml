@@ -48,7 +48,7 @@ services:
     build:
       context: ./mobile-app
       dockerfile: dev.dockerfile
-    container_name: ionic-vue-app
+    # container_name: ionic-vue-app
     ports:
       - "5173:5173"
     networks:
@@ -66,7 +66,7 @@ services:
   
   influxdb:
     image: influxdb:2.7-alpine
-    container_name: influxdb
+    # container_name: influxdb
     ports:
       - "8086:8086"
     environment:
@@ -93,7 +93,7 @@ services:
     build:
       context: ./relayer
       dockerfile: dev.dockerfile
-    container_name: relayer
+    # container_name: relayer
     ports:
       - "3000:3000"
     networks:
@@ -118,10 +118,9 @@ services:
     build:
       context: ./simulator
       dockerfile: dev.dockerfile
-    container_name: energy-simulator
+    # container_name: energy-simulator
     networks:
       - relayer-simulator-network
-    # depends_on: with no healthcheck, it will just wait for the container to start, not necessarily be ready to accept requests. --- IGNORE ---
     depends_on:
       - relayer
     environment:
@@ -130,6 +129,18 @@ services:
       - ./simulator:/app
       - /app/venv
     restart: always
+  
+  redis:
+    image: redis:7-alpine
+    # container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - relayer-simulator-network
+    restart: always
+
 
 
 networks:
@@ -144,3 +155,4 @@ networks:
 volumes:
   influxdb-data:
   influxdb-config:
+  redis-data:

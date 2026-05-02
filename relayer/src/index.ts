@@ -2,6 +2,8 @@ import express, { Request, Response } from 'express';
 import { InfluxDB, Point } from '@influxdata/influxdb-client';
 import { createServer } from 'http';
 import { initWebSocket, sendEnergyUpdate } from './websocket';
+import { createClient } from 'redis';
+import { runMatchingEngine } from './energy/matching-engine';
 
 interface EnergyUpdate {
   timestamp: string;        // ISO 8601 format, e.g. "2025-05-02T14:30:00Z"
@@ -12,6 +14,13 @@ interface EnergyUpdate {
 
 const app = express();
 
+// Redis client
+export const redisClient = createClient({
+	url: 'redis://redis:6379'
+});
+
+redisClient.on('error', (err) => console.error('Redis error:', err));
+redisClient.on('connect', () => console.log('✅ Redis connected'));
 
 
 // config 
@@ -90,6 +99,20 @@ app.post('/energy', async (req: Request, res: Response) => {
 		});
 
 		console.log('Writing point:', point.toLineProtocol());
+
+		// Update net energy in Redis sorted set for matching engine
+		// We calculate the net energy for the household (generation - consumption) and store it in a Redis sorted set with the householdId as the value and the net energy as the score
+		// This allows us to efficiently retrieve and sort households based on their net energy for the matching engine, which will use this data to find matches between surplus and deficit households
+		// The expire command ensures that the net energy values in Redis are only valid for a certain period (e.g., 60 seconds), which helps to keep the data fresh and relevant for real-time matching
+		const netKw = update.generation - update.consumption;
+		await redisClient.zAdd('energy:net', {
+			score: netKw,
+			value: update.householdId,
+		});
+		// TODO: We might want to set an expiration for these net energy values in Redis to ensure they don't become stale. 
+		// For example, we could set them to expire after 60 seconds, which would align with the matching engine's run frequency.
+		await redisClient.expire('energy:net', 60);
+
 		// Write the point to InfluxDB
 		// The writeApi.writePoint() method queues the point for writing, and writeApi.flush() ensures that all queued points are sent to InfluxDB immediately
 		// This is important for real-time data processing, as it minimizes the delay between receiving the data and it being available in InfluxDB for querying
@@ -176,7 +199,8 @@ app.get('/influxdb/status', async (_req: Request, res: Response) => {
 // The startServer function includes a retry mechanism to check for InfluxDB connectivity before starting the Express server
 // This is important to ensure that the server is fully operational and can handle requests that depend on InfluxDB from the moment it starts
 // The function will attempt to connect to InfluxDB multiple times with a delay between attempts, and it will log the status of each attempt
-// If InfluxDB is not ready after the maximum number of retries, it will log an error but still start the server, allowing it to handle requests and potentially recover when InfluxDB becomes available
+// If InfluxDB is not ready after the maximum number of retries, it will log an error but still start the server, 
+// allowing it to handle requests and potentially recover when InfluxDB becomes available
 async function startServer() {
 	const maxRetries = 30;
 	const delayMs = 2000;
@@ -193,6 +217,7 @@ async function startServer() {
 			await new Promise(resolve => setTimeout(resolve, delayMs));
 		}
 	}
+	await redisClient.connect();
 
 	const httpServer = createServer(app);
 	initWebSocket(httpServer);
@@ -210,6 +235,9 @@ async function startServer() {
 		console.log('\nExample curl commands:');
 		console.log(`   curl -X POST http://localhost:${PORT}/energy -H "Content-Type: application/json" -d '{"householdId": "test", "consumption": 5.5, "generation": 2.3, "timestamp": "2025-05-02T14:30:00Z"}'`);
 		console.log(`   curl http://localhost:${PORT}/energy/test?from=-1h`);
+		runMatchingEngine().catch(err => {
+			console.error('Fatal error in matching engine:', err);
+		});
 	});
 }
 

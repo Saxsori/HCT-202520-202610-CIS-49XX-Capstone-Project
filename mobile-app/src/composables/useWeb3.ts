@@ -14,18 +14,18 @@ const CONTRACT_ADDRESS = deployment.EnergyTracker; // Ensure this matches the ke
 const CONTRACT_ABI = energyTrackerArtifact.abi;
 
 export interface EnergyStatus {
-  generation: bigint;
-  consumption: bigint;
-  timestamp: Date;
+	generation: bigint;
+	consumption: bigint;
+	timestamp: Date;
 }
 
 export function useEnergyTracker() {
-  const latestStatus = ref<EnergyStatus | null>(null);
-  const loading = ref(false);
-  const error = ref<string | null>(null);
+	const latestStatus = ref<EnergyStatus | null>(null);
+	const loading = ref(false);
+	const error = ref<string | null>(null);
 
-  let provider: ethers.JsonRpcProvider | null = null;
-  let contract: ethers.Contract | null = null;
+	let provider: ethers.JsonRpcProvider | null = null;
+	let contract: ethers.Contract | null = null;
 
   // Initialize provider and contract
   const initProvider = () => {

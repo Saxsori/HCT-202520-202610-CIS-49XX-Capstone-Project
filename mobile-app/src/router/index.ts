@@ -1,7 +1,6 @@
-import { createRouter, createWebHistory } from '@ionic/vue-router';
-import { RouteRecordRaw } from 'vue-router';
-import HomePage from '../views/HomePage.vue'
-
+import { createRouter, createWebHistory } from '@ionic/vue-router'
+import type { RouteRecordRaw } from 'vue-router'
+ 
 const routes: Array<RouteRecordRaw> = [
   {
     path: '/',
@@ -9,14 +8,17 @@ const routes: Array<RouteRecordRaw> = [
   },
   {
     path: '/home',
-    name: 'Home',
-    component: HomePage
+    component: () => import('@/views/HomePage.vue')
+  },
+  {
+    path: '/dashboard',
+    component: () => import('@/views/EnergyDashboard.vue')
   }
 ]
-
+ 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes
 })
-
+ 
 export default router

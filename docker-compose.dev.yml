@@ -130,6 +130,18 @@ services:
       - ./simulator:/app
       - /app/venv
     restart: always
+  
+  admin-dash:
+    build: 
+      context: ./admin
+      dockerfile: dev.dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - sqlite_data:/app/data
+    networks:
+      - dapp-network
+    restart: unless-stopped
 
 
 networks:
@@ -144,3 +156,4 @@ networks:
 volumes:
   influxdb-data:
   influxdb-config:
+  sqlite_data:

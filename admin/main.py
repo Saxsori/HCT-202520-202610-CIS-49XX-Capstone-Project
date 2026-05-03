@@ -38,7 +38,7 @@ def generate_pin():
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):
     users = db.query(models.User).all()
-    return templates.TemplateResponse("systemDashboard.html", {"request": request, "users": users})
+    return templates.TemplateResponse("SystemDashboard.html", {"request": request, "users": users})
 
 @app.get("/ManageHousehold", response_class=HTMLResponse)
 def manage(request: Request, db: Session = Depends(get_db)):
@@ -48,7 +48,7 @@ def manage(request: Request, db: Session = Depends(get_db)):
 @app.get("/systemDashboard", response_class=HTMLResponse)
 def system_dashboard(request: Request, db: Session = Depends(get_db)):
     users = db.query(models.User).all()
-    return templates.TemplateResponse("systemDashboard.html", {"request": request, "users": users})
+    return templates.TemplateResponse("SystemDashboard.html", {"request": request, "users": users})
 
 # --------------------- LOGIN CONTROLLER (Household ID + PIN) ---------------------
 from pydantic import BaseModel

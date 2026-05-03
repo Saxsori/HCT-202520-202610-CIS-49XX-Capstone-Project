@@ -1,61 +1,60 @@
 
 services:
-  # hardhat:
-  #   build:
-  #     context: ./block-chain
-  #     dockerfile: dev.dockerfile
-  #   image: hardhat:latest
-  #   container_name: hardhat
-  #   ports:
-  #     - "8545:8545"
-  #   networks:
-  #     - dapp-network
-  #   environment:
-  #     - NODE_ENV=development
-  #   volumes:
-  #     - ./block-chain:/app
-  #     - /app/node_modules
-  #   healthcheck:
-  #     test: ["CMD", "curl", "-f", "http://localhost:8545"]
-  #     interval: 10s
-  #     timeout: 5s
-  #     retries: 5
-  #   restart: always
+  hardhat:
+    build:
+      context: ./block-chain
+      dockerfile: dev.dockerfile
+    image: hardhat:latest
+    container_name: hardhat
+    ports:
+      - "8545:8545"
+    networks:
+      - dapp-network
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - ./block-chain:/app
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8545"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
 
-  # deploy:
-  #   image: hardhat:latest
-  #   container_name: contract-deployer
-  #   depends_on:
-  #     hardhat:
-  #       condition: service_healthy
-  #   networks:
-  #     - dapp-network
-  #   environment:
-  #     - NODE_ENV=development
-  #   volumes:
-  #     - ./block-chain:/app
-  #     - ./mobile-app/src/contracts:/app/outputs
-  #     - /app/node_modules
-  #   command: >
-  #     sh -c "
-  #       echo '⏳ Deploying contracts...' &&
-  #       npx hardhat run scripts/deploy.ts --network docker &&
-  #       echo '✅ Contracts deployed successfully!'
-  #     "
-  #   restart: "no"
+  deploy:
+    image: hardhat:latest
+    depends_on:
+      hardhat:
+        condition: service_healthy
+    networks:
+      - dapp-network
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - ./block-chain:/app
+      - ./mobile-app/src/contracts:/app/outputs/mobile
+      - ./relayer/src/contracts:/app/outputs/relayer
+      - /app/node_modules
+    command: >
+      sh -c "
+        echo '⏳ Deploying contracts...' &&
+        npx hardhat run scripts/deploy.ts --network docker &&
+        echo '✅ Contracts deployed successfully!'
+      "
+    restart: "no"
 
   mobile-app:
     build:
       context: ./mobile-app
       dockerfile: dev.dockerfile
-    container_name: ionic-vue-app
     ports:
       - "5173:5173"
     networks:
       - dapp-network
-    # depends_on:
-    #   deploy:
-    #     condition: service_completed_successfully
+    depends_on:
+      deploy:
+        condition: service_completed_successfully
     volumes:
       - ./mobile-app:/app
       - /app/node_modules
@@ -66,7 +65,6 @@ services:
   
   influxdb:
     image: influxdb:2.7-alpine
-    container_name: influxdb
     ports:
       - "8086:8086"
     environment:
@@ -93,7 +91,6 @@ services:
     build:
       context: ./relayer
       dockerfile: dev.dockerfile
-    container_name: relayer
     ports:
       - "3000:3000"
     networks:
@@ -103,6 +100,8 @@ services:
     depends_on:
       influxdb:
         condition: service_healthy
+      deploy:
+        condition: service_completed_successfully
     environment:
       - NODE_ENV=development
       - INFLUXDB_URL=http://influxdb:8086
@@ -110,18 +109,16 @@ services:
       - INFLUXDB_ORG=myorg
       - INFLUXDB_BUCKET=mybucket
     volumes:
-      - ./relayer/src:/app/src          
-      - /app/node_modules               
+      - ./relayer:/app          
+      - /app/node_modules             
     restart: always
 
   simulator:
     build:
       context: ./simulator
       dockerfile: dev.dockerfile
-    container_name: energy-simulator
     networks:
       - relayer-simulator-network
-    # depends_on: with no healthcheck, it will just wait for the container to start, not necessarily be ready to accept requests. --- IGNORE ---
     depends_on:
       - relayer
     environment:
@@ -143,6 +140,16 @@ services:
       - dapp-network
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - relayer-simulator-network
+    restart: always
+
 
 networks:
   dapp-network:
@@ -157,3 +164,4 @@ volumes:
   influxdb-data:
   influxdb-config:
   sqlite_data:
+  redis-data:

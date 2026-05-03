@@ -235,9 +235,9 @@ async function startServer() {
 		console.log('\nExample curl commands:');
 		console.log(`   curl -X POST http://localhost:${PORT}/energy -H "Content-Type: application/json" -d '{"householdId": "test", "consumption": 5.5, "generation": 2.3, "timestamp": "2025-05-02T14:30:00Z"}'`);
 		console.log(`   curl http://localhost:${PORT}/energy/test?from=-1h`);
-		runMatchingEngine().catch(err => {
-			console.log('Fatal error in matching engine:', err);
-		});
+	});
+	runMatchingEngine().catch(err => {
+		console.log('Fatal error in matching engine:', err);
 	});
 }
 

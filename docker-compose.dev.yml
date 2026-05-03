@@ -55,6 +55,8 @@ services:
     depends_on:
       deploy:
         condition: service_completed_successfully
+      admin-dash:
+        condition: service_started
     volumes:
       - ./mobile-app:/app
       - /app/node_modules
@@ -136,6 +138,7 @@ services:
       - "8000:8000"
     volumes:
       - sqlite_data:/app/data
+      - ./admin:/app
     networks:
       - dapp-network
     restart: unless-stopped

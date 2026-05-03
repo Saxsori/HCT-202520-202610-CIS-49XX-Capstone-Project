@@ -114,21 +114,6 @@ services:
       - ./relayer:/app          
       - /app/node_modules             
     restart: always
-
-  simulator:
-    build:
-      context: ./simulator
-      dockerfile: dev.dockerfile
-    networks:
-      - relayer-simulator-network
-    depends_on:
-      - relayer
-    environment:
-      - RELAYER_URL=http://relayer:3000/energy
-    volumes:
-      - ./simulator:/app
-      - /app/venv
-    restart: always
   
   admin-dash:
     build: 
@@ -139,9 +124,10 @@ services:
     volumes:
       - sqlite_data:/app/data
       - ./admin:/app
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - dapp-network
-    restart: unless-stopped
+    restart: always
 
   redis:
     image: redis:7-alpine

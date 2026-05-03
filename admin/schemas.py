@@ -9,14 +9,15 @@ class UserCreate(BaseModel):
     vulnerabilityFlag: Optional[str] = None
 
 class UserOut(BaseModel):
-    id: int
-    householdID: str
-    pin: str
-    firstName: str
-    lastName: str
-    Email: str
-    HouseholdLocation: str
-    vulnerabilityFlag: Optional[str] = None
-
-    class Config:
-        from_attributes = True
+	id: int
+	householdID: str
+	pin: str
+	firstName: str
+	lastName: str
+	Email: str
+	householdType: str
+	HouseholdLocation: str
+	vulnerabilityFlag: Optional[str] = None
+	
+	class Config:
+		from_attributes = True

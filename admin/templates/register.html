@@ -52,7 +52,39 @@
         input.invalid { border-color: #ef4444; }
 
         p.err { display: none; color: #ef4444; font-size: 12px; margin-top: 5px; }
-        form.submitted input:invalid + p.err { display: block; }
+
+        /* Fix: style for the type selector (consumer/prosumer buttons) */
+        .type-selector {
+            display: flex;
+            gap: 12px;
+            margin-top: 6px;
+        }
+        .type-btn {
+            flex: 1;
+            text-align: center;
+            padding: 10px;
+            border: 1px solid #2a2d3a;
+            border-radius: 10px;
+            background: #0f1117;
+            color: #ccc;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 14px;
+        }
+        .type-btn.active {
+            background: #4ade80;
+            color: #0f1117;
+            border-color: #4ade80;
+            font-weight: 600;
+        }
+
+        /* Vulnerability section – hidden by default, shown only when class "visible" is present */
+        .vuln-section {
+            display: none;
+        }
+        .vuln-section.visible {
+            display: block;
+        }
 
         .cb-group { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 
@@ -110,7 +142,7 @@
             <div class="server-err">{{ error }}</div>
         {% endif %}
 
-        <form method="post" action="/register-form" novalidate id="form">
+        <form method="post" action="/register-form" novalidate id="registerForm">
 
             <div class="field">
                 <label class="lbl">First name</label>
@@ -137,6 +169,16 @@
             </div>
 
             <div class="field">
+                <label class="lbl">Household type</label>
+                <div class="type-selector">
+                    <div class="type-btn active" id="btn-consumer" data-val="consumer">Consumer</div>
+                    <div class="type-btn" id="btn-prosumer" data-val="prosumer">Prosumer</div>
+                </div>
+                <input type="hidden" name="householdType" id="householdType" value="consumer">
+                <p class="err" id="typeErr">Please select a household type</p>
+            </div>
+
+            <div class="field vuln-section visible" id="vulnSection">
                 <label class="lbl">Vulnerability flags <span style="color:#555;font-size:11px">(select all that apply)</span></label>
                 <div class="cb-group">
                     <label class="cb-label">
@@ -152,52 +194,81 @@
                 <p id="vulnErr">Please select at least one option</p>
             </div>
 
+
             <button type="submit" class="btn">Register Household</button>
         </form>
     </div>
 
     <script>
-        const form = document.getElementById('form');
+        const btnConsumer = document.getElementById('btn-consumer');
+        const btnProsumer = document.getElementById('btn-prosumer');
+        const typeInput = document.getElementById('householdType');
+        const vulnSection = document.getElementById('vulnSection');
+        const vulnErr = document.getElementById('vulnErr');
+
+        function setType(val) {
+            typeInput.value = val;
+            btnConsumer.classList.toggle('active', val === 'consumer');
+            btnProsumer.classList.toggle('active', val === 'prosumer');
+
+            // Show vulnerability section only for Consumer
+            if (val === 'consumer') {
+                vulnSection.classList.add('visible');
+            } else {
+                vulnSection.classList.remove('visible');
+                // Uncheck all vulnerability checkboxes and hide error when switching to Prosumer
+                document.querySelectorAll('input[name="vulnerabilityFlag"]').forEach(cb => cb.checked = false);
+                vulnErr.style.display = 'none';
+            }
+        }
+
+        btnConsumer.addEventListener('click', () => setType('consumer'));
+        btnProsumer.addEventListener('click', () => setType('prosumer'));
+
+        const form = document.getElementById('registerForm');
 
         form.addEventListener('submit', function(e) {
-            // Track overall validity — if any field fails, prevent form submission
             let valid = true;
 
-            // Define all text input fields to validate with their error message IDs and check functions
             const fields = [
                 { id: 'firstName',         errId: 'firstNameErr', check: v => v.trim() !== '' },
                 { id: 'lastName',          errId: 'lastNameErr',  check: v => v.trim() !== '' },
-                // Simple email regex: checks for "text@text.text" format. Server must validate more strictly.
                 { id: 'email',             errId: 'emailErr',     check: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) },
                 { id: 'HouseholdLocation', errId: 'locationErr',  check: v => v.trim() !== '' },
             ];
 
-            // Loop through each field and run its validation check
             fields.forEach(f => {
                 const input = document.getElementById(f.id);
-                const err   = document.getElementById(f.errId);
-                // If validation fails, mark input with red border and show error message
+                const errSpan = document.getElementById(f.errId);
                 if (!f.check(input.value)) {
                     input.classList.add('invalid');
-                    err.style.display = 'block';
+                    errSpan.style.display = 'block';
                     valid = false;
                 } else {
-                    // If validation passes, remove red border and hide error message
                     input.classList.remove('invalid');
-                    err.style.display = 'none';
+                    errSpan.style.display = 'none';
                 }
             });
 
-            // Check if at least one vulnerability checkbox is selected
-            const checked = form.querySelectorAll('input[name="vulnerabilityFlag"]:checked').length > 0;
-            // Show error if no checkboxes are selected, hide if at least one is checked
-            document.getElementById('vulnErr').style.display = checked ? 'none' : 'block';
-            if (!checked) valid = false;
+            // Only require vulnerability flags if household type is "consumer"
+            if (typeInput.value === 'consumer') {
+                const checkedCount = document.querySelectorAll('input[name="vulnerabilityFlag"]:checked').length;
+                const isChecked = checkedCount > 0;
+                vulnErr.style.display = isChecked ? 'none' : 'block';
+                if (!isChecked) valid = false;
+            } else {
+                // For prosumer, hide any previous vulnerability error
+                vulnErr.style.display = 'none';
+            }
 
-            // If any validation failed, stop the form from submitting to the server
-            if (!valid) e.preventDefault();
-            else form.classList.add('submitted'); // Mark form as submitted for any CSS
+            if (!valid) {
+                e.preventDefault();
+            } else {
+                // Mark form as submitted (optional, for styling)
+                form.classList.add('submitted');
+            }
         });
     </script>
+
 </body>
 </html>

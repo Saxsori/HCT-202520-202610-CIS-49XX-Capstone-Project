@@ -10,5 +10,6 @@ class User(Base):
     firstName = Column(String, nullable=False)
     lastName = Column(String, nullable=False)
     Email = Column(String, unique=True, index=True, nullable=False)
+    householdType = Column(String, nullable=False)
     HouseholdLocation = Column(String, unique=True, nullable=False)
     vulnerabilityFlag = Column(String, nullable=True)

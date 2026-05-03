@@ -138,10 +138,7 @@ async function storeMatchesForBatching(newMatches: any[]) {
 		// The console log provides visibility into when batches are being submitted and the hash of the matches, which can be useful for debugging and monitoring the matching engine's activity.
 		// In a production system, we would also want to implement proper logging and monitoring around the batch submission process to track the performance and success of batch submissions, 
 		// as well as to quickly identify and resolve any issues that may arise during this process.
-        // const matchesHash = createHash('sha256').update(JSON.stringify(pendingMatches)).digest('hex');
-        // console.log(`[Batch Ready] Submitting ${pendingMatches.length} matches. Hash: ${matchesHash}`);
 
-        // 3. Send the batch and its hash to the settlement module
         await submitBatchForSettlement(pendingMatches);
 
         // 4. Clear temporary store and update timestamp after successful submission

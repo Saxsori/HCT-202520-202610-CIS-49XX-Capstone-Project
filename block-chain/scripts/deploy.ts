@@ -26,15 +26,15 @@ async function main() {
 	// For Docker: use /app/outputs (if running in container)
 	// For local dev: use relative paths from this script's location
   
-	// 1. Mobile app output directory
 	const mobileContractsDir = (() => {
-		if (fs.existsSync('/app/outputs')) return '/app/outputs'; // Docker
+		const dockerPath = '/app/outputs/mobile';
+		if (fs.existsSync('/app/outputs')) return dockerPath;
 		return path.join(__dirname, "..", "..", "mobile-app", "src", "contracts");
 	})();
 
-	// 2. Relayer output directory
 	const relayerContractsDir = (() => {
-		if (fs.existsSync('/app/outputs')) return '/app/outputs'; // Same Docker volume? Possibly separate
+		const dockerPath = '/app/outputs/relayer';
+		if (fs.existsSync('/app/outputs')) return dockerPath;
 		return path.join(__dirname, "..", "..", "relayer", "src", "contracts");
 	})();
 

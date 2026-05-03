@@ -23,10 +23,10 @@ contract EnergySettlement {
     // New event: emitted for each individual energy transfer
 	// This event provides transparency and allows off-chain applications (like the Vue app) to listen for and react to each transfer as it is processed during settlement.
     event EnergyTransferred(
-        string indexed from,    // householdId (temporary, replace with address later)
-        string indexed to,      // householdId (temporary, replace with address later)
+        string  from,    // householdId (temporary, replace with address later)
+        string  to,      // householdId (temporary, replace with address later)
         uint256 amount,
-        uint256 indexed batchId,
+        uint256  batchId,
 		uint256 timestamp
     );
 

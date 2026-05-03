@@ -21,6 +21,13 @@ export interface EnergySettlement {
 	timestamp: Date;
 }
 
+export function formatWatts(amount: bigint): string {
+  const kwh = Number(amount) / 1000
+  if (kwh >= 1)   return kwh.toFixed(2) + ' kWh'
+  return Number(amount).toFixed(0) + ' Wh'
+}
+
+
 export function useEnergySettlement() {
 	const latestStatus = ref<EnergySettlement | null>(null);
 	const loading = ref(false);
@@ -46,8 +53,13 @@ export function useEnergySettlement() {
 const listenToEnergyEvents = () => {
   if (!contract && !initProvider()) return;
 
-  contract!.on('EnergyTransferred', (from: string, to: string, amount: bigint, batchId: bigint, timestamp: bigint) => {
-    const status: EnergySettlement = {
+  contract!.on('EnergyTransferred', (
+    from: string,
+    to: string,
+    amount: bigint,
+    batchId: bigint,
+    timestamp: bigint
+  ) => {    const status: EnergySettlement = {
       from,
       to,
       amount,

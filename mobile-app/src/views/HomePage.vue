@@ -67,6 +67,47 @@
 			<Line :key="chartKey" :data="chartData" :options="chartOptions" />
 		</div>
 		</div>
+
+
+		<!-- Transfer Analytics -->
+		<div class="card analytics-card">
+		<p class="eyebrow">TRANSFER ANALYTICS</p>
+
+		<div class="analytics-header">
+			<div>
+			<p class="analytics-label">TODAY'S TRANSACTIONS</p>
+			<p class="analytics-big">{{ transactions.length }}</p>
+			</div>
+			<div class="analytics-right">
+			<p class="analytics-label">TOTAL VOLUME</p>
+			<p class="analytics-big text-green">
+  					{{ totalVolume }} <span class="analytics-unit">kWh</span>
+			</p>
+			</div>
+		</div>
+
+		<div v-if="transactions.length === 0" class="tx-empty">
+			<span class="waiting-dot" />
+			Listening for on-chain settlements…
+			<div v-if ="error" class="error-message">Error: {{ error }}</div>
+		</div>
+
+		<div v-else class="tx-list">
+			<div class="tx-item" v-for="tx in transactions" :key="tx.batchId ?? tx.timestamp.getTime()">
+			<div class="tx-left">
+				<p class="tx-route">{{ tx.from }} → {{ tx.to }}</p>
+				<p class="tx-time">{{ tx.timestamp.toLocaleString() }}</p>
+			</div>
+			<div class="tx-right">
+				<p class="tx-kwh">{{ formatWatts(tx.amount) }}</p>
+				<div class="tx-bar-wrap">
+				<div class="tx-bar" :style="{ width: `${(Number(tx.amount) / maxAmount) * 100}%` }" />
+				</div>
+				<span class="tx-badge">verified</span>
+			</div>
+			</div>
+		</div>
+		</div>
       </div>
     </ion-content>
   </ion-page>
@@ -79,19 +120,35 @@ import { Line } from 'vue-chartjs'
 import { IonPage, IonHeader, IonToolbar, IonTitle, IonContent } from '@ionic/vue'
 import { useHouseholdWebSocket } from '@/composables/useHouseholdWebSocket'
 import { onMounted } from 'vue';
-import { useEnergySettlement } from '@/composables/useWeb3';
+import { useEnergySettlement, formatWatts } from '@/composables/useWeb3';
+import type { EnergySettlement } from '@/composables/useWeb3'
 
-const { error, listenToEnergyEvents } = useEnergySettlement();
 
 onMounted(() => {
-  listenToEnergyEvents();
+	listenToEnergyEvents();
 });
 
 
-ChartJS.register(Title, Tooltip, Legend, LineElement, Filler, CategoryScale, LinearScale, PointElement)
+const { error, latestStatus, listenToEnergyEvents } = useEnergySettlement();
+const transactions = ref<EnergySettlement[]>([])
+const totalVolume = computed(() =>
+  (transactions.value.reduce((sum, tx) => sum + Number(tx.amount), 0) / 1000).toFixed(2)
+)
+const totalVolumeDisplay = computed(() => formatWatts(BigInt(Math.round(totalVolume.value))))
+
+const maxAmount = computed(() =>
+	Math.max(...transactions.value.map(tx => Number(tx.amount)), 1)
+)
+
+watch(latestStatus, (event) => {
+	if (!event) return
+	transactions.value = [event, ...transactions.value].slice(0, 50) // keep last 50
+})
+
+
 
 const { latestData } = useHouseholdWebSocket('consumer_1', 'http://localhost:3000')
-
+ChartJS.register(Title, Tooltip, Legend, LineElement, Filler, CategoryScale, LinearScale, PointElement)
 // ── Stats (static for now) ──
 const stats = [
   { label: 'TRANSFERRED', value: '18.6', unit: 'kWh', sub: '↑ 12% vs yesterday', color: '',       subColor: 'text-green'  },
@@ -106,6 +163,7 @@ const generationData  = ref<number[]>([])
 const consumptionData = ref<number[]>([])
 const chartKey        = ref(0)
 
+
 watch(
   () => [latestData.value?.generation, latestData.value?.consumption] as const,
   ([gen, cons]) => {
@@ -117,6 +175,7 @@ watch(
     chartKey.value++
   }
 )
+
 
 const chartData = computed(() => ({
   labels: labels.value,
@@ -260,4 +319,24 @@ ion-content  { --background: #0B0E18; --color: #e8f5ee; font-family: 'DM Sans', 
   width: 100% !important;
   max-height: 180px !important;
 }
+
+/* Transfer Analytics */
+.analytics-card    { background: #0d1117; }
+.analytics-header  { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(0,232,122,0.07); }
+.analytics-label   { font-family: 'Space Mono', monospace; font-size: 9px; color: #3a5447; letter-spacing: 1px; margin: 0 0 4px; }
+.analytics-big     { font-family: 'Space Mono', monospace; font-size: 28px; font-weight: 700; color: #e8f5ee; line-height: 1; margin: 0; }
+.analytics-right   { text-align: right; }
+.analytics-unit    { font-size: 14px; color: #e8f5ee; font-weight: 400; }
+
+/* Transaction rows */
+.tx-list   { display: flex; flex-direction: column; gap: 14px; }
+.tx-item   { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.tx-left   { flex: 1; }
+.tx-route  { font-family: 'Space Mono', monospace; font-size: 12px; color: #e8f5ee; margin: 0 0 3px; font-weight: 700; }
+.tx-time   { font-family: 'Space Mono', monospace; font-size: 9px; color: #3a5447; margin: 0; }
+.tx-right  { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 80px; }
+.tx-kwh    { font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; color: #00e87a; margin: 0; }
+.tx-bar-wrap { width: 80px; height: 3px; background: rgba(0,232,122,0.08); border-radius: 2px; overflow: hidden; }
+.tx-bar    { height: 100%; background: #00e87a; border-radius: 2px; transition: width 0.6s ease; box-shadow: 0 0 6px rgba(0,232,122,0.4); }
+.tx-badge  { font-family: 'Space Mono', monospace; font-size: 8px; color: #00e87a; background: rgba(0,232,122,0.1); border: 1px solid rgba(0,232,122,0.2); padding: 2px 7px; border-radius: 10px; letter-spacing: 0.5px; }
 </style>

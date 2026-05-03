@@ -1,8 +1,10 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router';
 import { RouteRecordRaw } from 'vue-router';
 import HomePage from '../views/HomePage.vue';
-import LoginPage from '../views/LoginPage.vue';
-
+import LoginPage from '@/views/LoginPage.vue';
+import RankingPage from '@/views/RankingPage.vue';
+import AIRecommendations from '@/views/AI-Recommendations.vue';
+import EnergyForcast from '@/views/EnergyForcast.vue';
 const routes: Array<RouteRecordRaw> = [
   {
     path: '/',
@@ -14,10 +16,25 @@ const routes: Array<RouteRecordRaw> = [
     component: LoginPage
   },
   {
+    path: '/ranking',
+    name: 'Ranking',
+    component: () => import('@/views/RankingPage.vue')
+  },
+  {
     path: '/home',
     name: 'Home',
     component: HomePage,
     meta: { requiresAuth: true }
+  },
+   {
+    path: '/ai-recommendation',
+    name: 'AIRecommendation',
+    component: () => import('@/views/AI-Recommendations.vue')
+  },
+  {
+    path: '/energy-forcast',
+    name: 'EnergyForcast',
+    component: () => import('@/views/EnergyForcast.vue')
   }
 ];
 

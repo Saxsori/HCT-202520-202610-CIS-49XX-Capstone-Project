@@ -38,7 +38,7 @@ services:
       - /app/node_modules
     command: >
       sh -c "
-        echo '⏳ Deploying contracts...' &&
+        echo 'Deploying contracts...' &&
         npx hardhat run scripts/deploy.ts --network docker &&
         echo '✅ Contracts deployed successfully!'
       "

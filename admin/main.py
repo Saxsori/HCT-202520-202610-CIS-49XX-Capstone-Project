@@ -8,6 +8,7 @@ import models, schemas, random, string, hashlib
 from database import engine, get_db
 from pydantic import BaseModel
 from deploy_household_sim import deploy_household_sim
+from admin_setup import create_admin_if_missing
 
 
 # houseold id format: HH-1234 and pin is 4 digit number, both generated randomly and stored hashed in DB. This is for the login endpoint used by the Vue.js frontend. 
@@ -31,6 +32,9 @@ app.add_middleware(
 
 templates = Jinja2Templates(directory="templates")
 
+@app.on_event("startup")
+async def startup_event():
+    create_admin_if_missing()
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):

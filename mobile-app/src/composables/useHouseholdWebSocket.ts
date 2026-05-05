@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { io, Socket } from 'socket.io-client';
 
 export interface EnergyUpdate {
@@ -15,12 +15,16 @@ export function useHouseholdWebSocket(householdId: string, serverUrl: string) {
 	const error = ref<string | null>(null);
 	let socket: Socket | null = null;
 
-	const connect = () => {
+	const connect = (id: string) => {
+		if (socket) {
+			socket.disconnect();
+			socket = null;
+		}
 		// Establish WebSocket connection with householdId as a query parameter
 		// Using 'websocket' transport to ensure we are using WebSockets and not falling back to polling
 		// This connection will trigger the server's middleware to associate this socket with the specified householdId, allowing us to receive updates for that household
 		socket = io(serverUrl, {
-			query: { householdId },
+			query: { householdId: id },
 			transports: ['websocket'],
 		});
 
@@ -30,7 +34,7 @@ export function useHouseholdWebSocket(householdId: string, serverUrl: string) {
 		// The 'connect_error' event captures any errors that occur during the connection attempt, allowing us to store the error message and update our connection status accordingly
 		// The 'energy-update' event is emitted by the server whenever there is a new energy update for the household, and we update our latestData ref with the received data
 		socket.on('connect', () => {
-			console.log(`WebSocket connected for ${householdId}`);
+			console.log(`WebSocket connected for ${id}`);
 			isConnected.value = true;
 			error.value = null;
 		});
@@ -57,7 +61,10 @@ export function useHouseholdWebSocket(householdId: string, serverUrl: string) {
 		isConnected.value = false;
 	};
 
-	onMounted(() => connect());
+	watch(householdId, (id) => {
+		if (id) connect(id)
+	}, { immediate: true });
+
 	onUnmounted(() => disconnect());
 
 	return { isConnected, latestData, error, reconnect: connect };

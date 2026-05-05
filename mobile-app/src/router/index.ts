@@ -1,10 +1,6 @@
-import { createRouter, createWebHistory } from '@ionic/vue-router';
+import { createRouter, createWebHistory  } from '@ionic/vue-router';
 import { RouteRecordRaw } from 'vue-router';
-import HomePage from '../views/HomePage.vue';
-import LoginPage from '@/views/LoginPage.vue';
-import RankingPage from '@/views/RankingPage.vue';
-import AIRecommendations from '@/views/AI-Recommendations.vue';
-import EnergyForcast from '@/views/EnergyForcast.vue';
+
 const routes: Array<RouteRecordRaw> = [
   {
     path: '/',
@@ -13,7 +9,7 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/login',
     name: 'Login',
-    component: LoginPage
+    component: () => import('@/views/LoginPage.vue')
   },
   {
     path: '/ranking',
@@ -24,7 +20,7 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/home',
     name: 'Home',
-    component: HomePage,
+    component: () => import('@/views/HomePage.vue'),
     meta: { requiresAuth: true }
   },
    {
@@ -42,24 +38,19 @@ const routes: Array<RouteRecordRaw> = [
 ];
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: createWebHistory (import.meta.env.BASE_URL),
   routes
 });
 
 // Navigation guard for authentication
 router.beforeEach((to, from, next) => {
   const user = localStorage.getItem('user');
-  
-  // Check if route requires authentication
+
   if (to.meta.requiresAuth && !user) {
-    // Redirect to login if not authenticated
-    next('/login');
-  } 
-  // Redirect to home if already logged in and trying to access login page
-  else if (to.path === '/login' && user) {
-    next('/home');
-  } 
-  else {
+    next({ name: 'Login', replace: true }); // replace clears history stack
+  } else if (to.name === 'Login' && user) {
+    next({ name: 'Home', replace: true });
+  } else {
     next();
   }
 });

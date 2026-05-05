@@ -120,7 +120,6 @@
 import { ref, computed, watch } from 'vue'
 import { Chart as ChartJS, Title, Tooltip, Legend, LineElement, CategoryScale, LinearScale, Filler, PointElement } from 'chart.js'
 import { Line } from 'vue-chartjs'
-import { IonPage, IonHeader, IonToolbar, IonTitle, IonContent } from '@ionic/vue'
 import { useHouseholdWebSocket } from '@/composables/useHouseholdWebSocket'
 import { onMounted } from 'vue';
 import { useEnergySettlement, formatWatts } from '@/composables/useWeb3';
@@ -130,13 +129,15 @@ import { useRouter } from 'vue-router'
 
 const router = useRouter();
 
-const handleLogout = () => {
+const householdId = ref<string | null>(null)
+
+const handleLogout = async () =>  {
   localStorage.clear();
-  router.push('/login');
-  window.location.reload()
+  await router.replace('/login');
 };
 
 onMounted(() => {
+	householdId.value = localStorage.getItem('householdID') || 'HH-0000'
 	listenToEnergyEvents();
 });
 
@@ -146,7 +147,6 @@ const transactions = ref<EnergySettlement[]>([])
 const totalVolume = computed(() =>
   (transactions.value.reduce((sum, tx) => sum + Number(tx.amount), 0) / 1000).toFixed(2)
 )
-const totalVolumeDisplay = computed(() => formatWatts(BigInt(Math.round(totalVolume.value))))
 
 const maxAmount = computed(() =>
 	Math.max(...transactions.value.map(tx => Number(tx.amount)), 1)
@@ -159,7 +159,7 @@ watch(latestStatus, (event) => {
 
 
 
-const { latestData } = useHouseholdWebSocket('consumer_1', 'http://localhost:3000')
+const { latestData } = useHouseholdWebSocket(householdId, 'http://localhost:3000')
 ChartJS.register(Title, Tooltip, Legend, LineElement, Filler, CategoryScale, LinearScale, PointElement)
 // ── Stats (static for now) ──
 const stats = [

@@ -32,12 +32,10 @@ app.add_middleware(
 templates = Jinja2Templates(directory="templates")
 
 
-
-
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):
     users = db.query(models.User).all()
-    return templates.TemplateResponse("SystemDashboard.html", {"request": request, "users": users})
+    return templates.TemplateResponse("LoginPage-admin.html", {"request": request, "users": users})
 
 
 @app.get("/ManageHousehold", response_class=HTMLResponse)
@@ -193,6 +191,32 @@ async def register_form_submit(
 		})
 	except Exception as e:
 		return templates.TemplateResponse("register.html", {"request": request, "error": str(e)})
+
+class AdminLoginRequest(BaseModel):
+    username: str
+    password: str
+ 
+@app.post("/api/admin/login")
+def admin_login(credentials: AdminLoginRequest, db: Session = Depends(get_db)):
+    admin = db.query(models.Admin).filter(
+        models.Admin.username == credentials.username
+    ).first()
+ 
+    if not admin or hash_value(credentials.password) != admin.hashed_password:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid admin credentials"
+        )
+ 
+    return {
+        "success": True,
+        "message": "Admin login successful",
+        "user": {
+            "username": admin.username,
+            "role": admin.role
+        }
+    }
+
 
 
 

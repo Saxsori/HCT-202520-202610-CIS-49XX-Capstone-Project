@@ -9,6 +9,9 @@
             HH-2847 · Live
           </span>
         </ion-title>
+        <ion-button slot="end" fill="clear" @click="handleLogout" class="logout-btn">
+      <ion-icon :icon="logOutOutline" slot="icon-only" />
+    </ion-button>
       </ion-toolbar>
     </ion-header>
 
@@ -122,7 +125,16 @@ import { useHouseholdWebSocket } from '@/composables/useHouseholdWebSocket'
 import { onMounted } from 'vue';
 import { useEnergySettlement, formatWatts } from '@/composables/useWeb3';
 import type { EnergySettlement } from '@/composables/useWeb3'
+import { logOutOutline } from 'ionicons/icons'
+import { useRouter } from 'vue-router'
 
+const router = useRouter();
+
+const handleLogout = () => {
+  localStorage.clear();
+  router.push('/login');
+  window.location.reload()
+};
 
 onMounted(() => {
 	listenToEnergyEvents();
@@ -327,6 +339,28 @@ ion-content  { --background: #0B0E18; --color: #e8f5ee; font-family: 'DM Sans', 
 .analytics-big     { font-family: 'Space Mono', monospace; font-size: 28px; font-weight: 700; color: #e8f5ee; line-height: 1; margin: 0; }
 .analytics-right   { text-align: right; }
 .analytics-unit    { font-size: 14px; color: #e8f5ee; font-weight: 400; }
+
+
+/* Logout button styles */
+.logout-btn {
+  --color: #4d6657;
+  --color-hover: #00e87a;
+  --padding-start: 8px;
+  --padding-end: 8px;
+  margin-right: 8px;
+  transition: all 0.2s ease;
+}
+
+.logout-btn:hover {
+  --color: #00e87a;
+  transform: scale(1.05);
+}
+
+.logout-btn ion-icon {
+  font-size: 22px;
+}
+
+
 
 /* Transaction rows */
 .tx-list   { display: flex; flex-direction: column; gap: 14px; }

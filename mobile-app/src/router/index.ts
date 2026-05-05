@@ -18,6 +18,7 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/ranking',
     name: 'Ranking',
+    meta : { requiresAuth: true },
     component: () => import('@/views/RankingPage.vue')
   },
   {
@@ -29,11 +30,13 @@ const routes: Array<RouteRecordRaw> = [
    {
     path: '/ai-recommendation',
     name: 'AIRecommendation',
+    meta : { requiresAuth: true },
     component: () => import('@/views/AI-Recommendations.vue')
   },
   {
     path: '/energy-forcast',
     name: 'EnergyForcast',
+    meta : { requiresAuth: true },
     component: () => import('@/views/EnergyForcast.vue')
   }
 ];

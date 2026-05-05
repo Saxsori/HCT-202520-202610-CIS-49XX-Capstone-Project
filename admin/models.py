@@ -13,3 +13,12 @@ class User(Base):
     householdType = Column(String, nullable=False)
     HouseholdLocation = Column(String, unique=True, nullable=False)
     vulnerabilityFlag = Column(String, nullable=True)
+
+
+class Admin(Base):
+    __tablename__ = "admins"
+ 
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String, unique=True, index=True, nullable=False)
+    hashed_password = Column(String, nullable=False)
+    role = Column(String, nullable=False, default="admin")

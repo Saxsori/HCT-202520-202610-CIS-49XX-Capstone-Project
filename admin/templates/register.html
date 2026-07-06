@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Register</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: #0f1117;
+            font-family: system-ui, sans-serif;
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+
+        .card {
+            background: #1a1d27;
+            border: 1px solid #2a2d3a;
+            border-radius: 16px;
+            padding: 2rem;
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .brand { font-size: 11px; color: #4ade80; letter-spacing: 1px; margin-bottom: 6px; }
+        h2 { font-size: 22px; font-weight: 600; color: #fff; margin-bottom: 2rem; }
+
+        .field { margin-bottom: 1.25rem; }
+
+        label.lbl {
+            display: block;
+            font-size: 12px;
+            color: #888;
+            letter-spacing: .5px;
+            margin-bottom: 6px;
+        }
+
+        input[type=text], input[type=email] {
+            width: 100%;
+            background: #0f1117;
+            border: 1px solid #2a2d3a;
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: #e0e0e0;
+            font-size: 14px;
+            outline: none;
+            transition: border .2s;
+        }
+
+        input[type=text]:focus, input[type=email]:focus { border-color: #4ade80; }
+        input.invalid { border-color: #ef4444; }
+
+        p.err { display: none; color: #ef4444; font-size: 12px; margin-top: 5px; }
+
+        /* Fix: style for the type selector (consumer/prosumer buttons) */
+        .type-selector {
+            display: flex;
+            gap: 12px;
+            margin-top: 6px;
+        }
+        .type-btn {
+            flex: 1;
+            text-align: center;
+            padding: 10px;
+            border: 1px solid #2a2d3a;
+            border-radius: 10px;
+            background: #0f1117;
+            color: #ccc;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 14px;
+        }
+        .type-btn.active {
+            background: #4ade80;
+            color: #0f1117;
+            border-color: #4ade80;
+            font-weight: 600;
+        }
+
+        /* Vulnerability section – hidden by default, shown only when class "visible" is present */
+        .vuln-section {
+            display: none;
+        }
+        .vuln-section.visible {
+            display: block;
+        }
+
+        .cb-group { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+
+        .cb-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            color: #ccc;
+            cursor: pointer;
+        }
+
+        .cb-label input[type=checkbox] {
+            width: 16px;
+            height: 16px;
+            accent-color: #4ade80;
+            cursor: pointer;
+        }
+
+        #vulnErr { display: none; color: #ef4444; font-size: 12px; margin-top: 6px; }
+
+        .btn {
+            width: 100%;
+            margin-top: 1.5rem;
+            padding: 12px;
+            background: #4ade80;
+            color: #0f1117;
+            border: none;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity .2s;
+        }
+
+        .btn:hover { opacity: .85; }
+
+        .server-err {
+            background: #2a1515;
+            border: 1px solid #7f1d1d;
+            color: #ef4444;
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 13px;
+            margin-bottom: 1.25rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="brand">ENERGY</div>
+        <h2>Register household</h2>
+
+        {% if error %}
+            <div class="server-err">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" action="/register-form" novalidate id="registerForm">
+
+            <div class="field">
+                <label class="lbl">First name</label>
+                <input type="text" name="firstName" id="firstName" placeholder="Jane" required>
+                <p class="err" id="firstNameErr">First name is required</p>
+            </div>
+
+            <div class="field">
+                <label class="lbl">Last name</label>
+                <input type="text" name="lastName" id="lastName" placeholder="Smith" required>
+                <p class="err" id="lastNameErr">Last name is required</p>
+            </div>
+
+            <div class="field">
+                <label class="lbl">Email</label>
+                <input type="email" name="email" id="email" placeholder="jane@example.com" required>
+                <p class="err" id="emailErr">Please enter a valid email</p>
+            </div>
+
+            <div class="field">
+                <label class="lbl">Household location</label>
+                <input type="text" name="HouseholdLocation" id="HouseholdLocation" placeholder="123 Main St, City" required>
+                <p class="err" id="locationErr">Household location is required</p>
+            </div>
+
+            <div class="field">
+                <label class="lbl">Household type</label>
+                <div class="type-selector">
+                    <div class="type-btn active" id="btn-consumer" data-val="consumer">Consumer</div>
+                    <div class="type-btn" id="btn-prosumer" data-val="prosumer">Prosumer</div>
+                </div>
+                <input type="hidden" name="householdType" id="householdType" value="consumer">
+                <p class="err" id="typeErr">Please select a household type</p>
+            </div>
+
+            <div class="field vuln-section visible" id="vulnSection">
+                <label class="lbl">Vulnerability flags <span style="color:#555;font-size:11px">(select all that apply)</span></label>
+                <div class="cb-group">
+                    <label class="cb-label">
+                        <input type="checkbox" name="vulnerabilityFlag" value="Children"> Children
+                    </label>
+                    <label class="cb-label">
+                        <input type="checkbox" name="vulnerabilityFlag" value="Elderly"> Elderly
+                    </label>
+                    <label class="cb-label">
+                        <input type="checkbox" name="vulnerabilityFlag" value="Medical Equipment"> Medical Equipment
+                    </label>
+                </div>
+                <p id="vulnErr">Please select at least one option</p>
+            </div>
+
+
+            <button type="submit" class="btn">Register Household</button>
+        </form>
+    </div>
+
+    <script>
+        const btnConsumer = document.getElementById('btn-consumer');
+        const btnProsumer = document.getElementById('btn-prosumer');
+        const typeInput = document.getElementById('householdType');
+        const vulnSection = document.getElementById('vulnSection');
+        const vulnErr = document.getElementById('vulnErr');
+
+        function setType(val) {
+            typeInput.value = val;
+            btnConsumer.classList.toggle('active', val === 'consumer');
+            btnProsumer.classList.toggle('active', val === 'prosumer');
+
+            // Show vulnerability section only for Consumer
+            if (val === 'consumer') {
+                vulnSection.classList.add('visible');
+            } else {
+                vulnSection.classList.remove('visible');
+                // Uncheck all vulnerability checkboxes and hide error when switching to Prosumer
+                document.querySelectorAll('input[name="vulnerabilityFlag"]').forEach(cb => cb.checked = false);
+                vulnErr.style.display = 'none';
+            }
+        }
+
+        btnConsumer.addEventListener('click', () => setType('consumer'));
+        btnProsumer.addEventListener('click', () => setType('prosumer'));
+
+        const form = document.getElementById('registerForm');
+
+        form.addEventListener('submit', function(e) {
+            let valid = true;
+
+            const fields = [
+                { id: 'firstName',         errId: 'firstNameErr', check: v => v.trim() !== '' },
+                { id: 'lastName',          errId: 'lastNameErr',  check: v => v.trim() !== '' },
+                { id: 'email',             errId: 'emailErr',     check: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) },
+                { id: 'HouseholdLocation', errId: 'locationErr',  check: v => v.trim() !== '' },
+            ];
+
+            fields.forEach(f => {
+                const input = document.getElementById(f.id);
+                const errSpan = document.getElementById(f.errId);
+                if (!f.check(input.value)) {
+                    input.classList.add('invalid');
+                    errSpan.style.display = 'block';
+                    valid = false;
+                } else {
+                    input.classList.remove('invalid');
+                    errSpan.style.display = 'none';
+                }
+            });
+
+            // Only require vulnerability flags if household type is "consumer"
+            if (typeInput.value === 'consumer') {
+                const checkedCount = document.querySelectorAll('input[name="vulnerabilityFlag"]:checked').length;
+                const isChecked = checkedCount > 0;
+                vulnErr.style.display = isChecked ? 'none' : 'block';
+                if (!isChecked) valid = false;
+            } else {
+                // For prosumer, hide any previous vulnerability error
+                vulnErr.style.display = 'none';
+            }
+
+            if (!valid) {
+                e.preventDefault();
+            } else {
+                // Mark form as submitted (optional, for styling)
+                form.classList.add('submitted');
+            }
+        });
+    </script>
+
+</body>
+</html>

@@ -4,11 +4,17 @@ from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List, Optional
-import models, schemas, random, string, hashlib
-from database import engine, get_db
 from pydantic import BaseModel
-from deploy_household_sim import deploy_household_sim
-from admin_setup import create_admin_if_missing
+import random
+import string
+import hashlib
+
+import simulator.data.models as models
+import simulator.application.schemas as schemas
+
+from data.database import engine, get_db
+from application.deployment_service import deploy_household_sim
+from application.admin_service import create_admin_if_missing
 
 
 # houseold id format: HH-1234 and pin is 4 digit number, both generated randomly and stored hashed in DB. This is for the login endpoint used by the Vue.js frontend. 
@@ -39,19 +45,19 @@ async def startup_event():
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):
     users = db.query(models.User).all()
-    return templates.TemplateResponse("LoginPage-admin.html", {"request": request, "users": users})
+    return templates.TemplateResponse("login.html", {"request": request, "users": users})
 
 
 @app.get("/ManageHousehold", response_class=HTMLResponse)
 def manage(request: Request, db: Session = Depends(get_db)):
     users = db.query(models.User).all()
-    return templates.TemplateResponse("ManageHousehold.html", {"request": request, "users": users})
+    return templates.TemplateResponse("manage-household.html", {"request": request, "users": users})
 
 
 @app.get("/systemDashboard", response_class=HTMLResponse)
 def system_dashboard(request: Request, db: Session = Depends(get_db)):
     users = db.query(models.User).all()
-    return templates.TemplateResponse("SystemDashboard.html", {"request": request, "users": users})
+    return templates.TemplateResponse("system-dashboard.html", {"request": request, "users": users})
 
 
 @app.post("/api/login")

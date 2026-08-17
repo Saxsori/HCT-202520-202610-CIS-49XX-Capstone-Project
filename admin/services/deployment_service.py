@@ -77,19 +77,30 @@ class DockerManager:
             shell=True,
         )
  
-        cmd = (
-            f"docker run -d "
-            f"--name {container_name} "
-            f"--network {self.NETWORK_NAME} "
-            f"-e HOUSEHOLD_ID={household_id} "
-            f"-e HOUSEHOLD_TYPE={household_type} "
-            f"-e RELAYER_URL={relayer_url} "
-            f"-e SEND_INTERVAL_SECONDS={interval} "
-            f"{self.IMAGE_NAME}"
-        )
- 
-        self._run(cmd, f"Run container {household_id}")
- 
+        args = [
+            "docker",
+            "run",
+            "-d",
+            "--name",
+            container_name,
+            "--network",
+            self.NETWORK_NAME,
+            "-e",
+            f"HOUSEHOLD_ID={household_id}",
+            "-e",
+            f"HOUSEHOLD_TYPE={household_type}",
+            "-e",
+            f"RELAYER_URL={relayer_url}",
+            "-e",
+            f"SEND_INTERVAL_SECONDS={interval}",
+            self.IMAGE_NAME,
+        ]
+
+        result = subprocess.run(args, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(result.stderr)
+            sys.exit(1)
+
         print(f"Container '{container_name}' started successfully.")
  
  

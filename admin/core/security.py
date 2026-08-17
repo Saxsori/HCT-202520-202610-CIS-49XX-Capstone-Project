@@ -1,4 +1,5 @@
-import hashlib
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
  
 def hash_value(value: str) -> str:
-    return hashlib.sha256(value.encode('utf-8')).hexdigest()
+    return PasswordHasher().hash(value)

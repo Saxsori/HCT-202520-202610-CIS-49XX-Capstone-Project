@@ -14,7 +14,7 @@ class UserService:
     def __init__(self, repo: UserRepository):
         self.repo = repo
  
-    def register(self, data: schemas.UserCreate, vulnerability_flags: Optional[List[str]]) -> models.User:
+    def register(self, data: schemas.UserCreate, vulnerability_flags: Optional[List[str]] = None) -> models.User:
         if self.repo.get_by_email(data.Email):
             raise ValueError("Email already registered")
         if self.repo.get_by_location(data.HouseholdLocation):

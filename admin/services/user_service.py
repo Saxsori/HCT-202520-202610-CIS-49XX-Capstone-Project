@@ -26,7 +26,7 @@ class UserService:
             flags = ",".join(vulnerability_flags) if vulnerability_flags else None
  
         user = models.User(
-            householdID=hash_value(hid),
+            householdID=hid,
             pin=hash_value(pin),
             firstName=data.firstName,
             lastName=data.lastName,
@@ -45,11 +45,11 @@ class UserService:
     def _generate_credentials(self):
         while True:
             hid = "HH-" + "".join(random.choices(string.digits, k=4))
-            if not self.repo.get_by_hashed_id(hash_value(hid)):
+            if not self.repo.get_by_household_id(hid):
                 return hid, "".join(random.choices(string.digits, k=4))
  
     def verify_household_exists(self, household_id: str) -> bool:
-        return self.repo.get_by_hashed_household_id(hash_value(household_id)) is not None
+        return self.repo.get_by_household_id(household_id) is not None
  
     def get_user(self, user_id: int) -> Optional[models.User]:
         return self.repo.get_by_id(user_id)

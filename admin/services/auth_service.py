@@ -2,7 +2,6 @@ from typing import Optional
 
 import data.models as models
  
-from core.security import hash_value
 from data.repositories.user_repository import UserRepository
 from data.repositories.admin_repository import AdminRepository
 from argon2 import PasswordHasher
@@ -14,9 +13,15 @@ class AuthService:
 		self.admin_repo = admin_repo
 
 	def login_household(self, household_id: str, pin: str) -> Optional[models.User]:
-		return self.user_repo.get_by_hashed_credentials(
-			hash_value(household_id), hash_value(pin)
-		)
+		user = self.user_repo.get_by_household_id(household_id)
+		if not user:
+			return None
+		ph = PasswordHasher()
+		try:
+			ph.verify(user.pin, pin)
+		except VerifyMismatchError:
+			return None
+		return user
 
 	def login_admin(self, username: str, password: str) -> Optional[models.Admin]:
 		admin = self.admin_repo.get_by_username(username)

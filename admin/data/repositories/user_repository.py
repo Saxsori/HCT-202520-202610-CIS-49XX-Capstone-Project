@@ -13,8 +13,8 @@ class UserRepository:
     def get_by_location(self, location):
         return self.db.query(models.User).filter(models.User.HouseholdLocation == location).first()
  
-    def get_by_hashed_id(self, hashed_id):
-        return self.db.query(models.User).filter(models.User.householdID == hashed_id).first()
+    def get_by_household_id(self, household_id: str) -> Optional[models.User]:
+        return self.db.query(models.User).filter(models.User.householdID == household_id).first()
        
     def get_by_hashed_credentials(self, hashed_household_id: str, hashed_pin: str) -> Optional[models.User]:
         return (

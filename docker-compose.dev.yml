@@ -125,7 +125,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - sqlite_data:/app/data
+      - sqlite_data:/app/db
       - ./admin:/app
       - /var/run/docker.sock:/var/run/docker.sock
     networks:

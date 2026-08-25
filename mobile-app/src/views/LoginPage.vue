@@ -1,102 +1,106 @@
 <template>
-  <div class="app">
-    <div class="bg-glow top"></div>
-    <div class="bg-glow bottom"></div>
+	<ion-page>
+    <ion-content class="ion-padding" :fullscreen="true">
 
-    <div class="card">
+	<div class="app">
+		<div class="bg-glow top"></div>
+		<div class="bg-glow bottom"></div>
 
-      <!-- Logo -->
-      <div class="logo-wrap">
-        <div class="logo-icon">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-            <path d="M13 2L4.09 12.11a1 1 0 0 0 .77 1.64H11l-2 8.25L19.91 11.9a1 1 0 0 0-.77-1.64H13L15 2z"
-              fill="url(#bolt)" />
-            <defs>
-              <linearGradient id="bolt" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#6effc8" />
-                <stop offset="100%" stop-color="#00c97a" />
-              </linearGradient>
-            </defs>
-          </svg>
-        </div>
-        <h1 class="brand-title">Grid<span>Share</span></h1>
-        <div class="brand-badge">Household Portal</div>
-        <p>Decentralized peer-to-peer energy sharing on blockchain</p>
-      </div>
+		<div class="card">
 
-      <!-- Form -->
-      <div class="form">
+    	<!-- Logo -->
+		<div class="logo-wrap">
+			<div class="logo-icon">
+				<svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+				<path d="M13 2L4.09 12.11a1 1 0 0 0 .77 1.64H11l-2 8.25L19.91 11.9a1 1 0 0 0-.77-1.64H13L15 2z" fill="url(#bolt)" />
+				<defs>
+					<linearGradient id="bolt" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
+					<stop offset="0%" stop-color="#6effc8" />
+					<stop offset="100%" stop-color="#00c97a" />
+					</linearGradient>
+				</defs>
+				</svg>
+			</div>
+			<h1 class="brand-title">Grid<span>Share</span></h1>
+			<div class="brand-badge">Household Portal</div>
+			<p>Decentralized peer-to-peer energy sharing on blockchain</p>
+		</div>
 
-        <!-- Household ID -->
-        <div class="field">
-          <label>HOUSEHOLD ID</label>
-          <div class="input-row" :class="{ error: errors.id, success: touched.id && !errors.id }">
-            <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              <polyline points="9 22 9 12 15 12 15 22" />
-            </svg>
-            <input
-              v-model="household.id"
-              type="text"
-              placeholder="e.g. HH-00421"
-              maxlength="10"
-              @blur="validateId"
-              @input="clearError('id')"
-            />
-            <svg v-if="touched.id && !errors.id" class="check-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-          </div>
-          <span v-if="errors.id" class="error-msg">{{ errors.id }}</span>
-        </div>
+		<!-- Form -->
+		<div class="form">
 
-        <!-- PIN -->
-        <div class="field">
-          <label>4-DIGIT PIN</label>
-          <div class="pin-row">
-            <input
-              v-for="(_, i) in 4"
-              :key="i"
-              :ref="el => pinRefs[i] = el"
-              v-model="household.pin[i]"
-              type="password"
-              inputmode="numeric"
-              maxlength="1"
-              class="pin-box"
-              :class="{
-                filled:        household.pin[i],
-                'pin-error':   errors.pin && pinTouched,
-                'pin-success': !errors.pin && pinTouched && household.pin.every(d => d !== '')
-              }"
-              @input="onPinInput(i)"
-              @keydown.backspace="onPinBackspace(i)"
-              @paste.prevent="onPinPaste($event)"
-              @blur="validatePin"
-            />
-          </div>
-          <span v-if="errors.pin && pinTouched" class="error-msg center">{{ errors.pin }}</span>
-        </div>
+			<!-- Household ID -->
+			<div class="field">
+				<label>HOUSEHOLD ID</label>
+				<div class="input-row" :class="{ error: errors.id, success: touched.id && !errors.id }">
+					<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+					<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+					<polyline points="9 22 9 12 15 12 15 22" />
+					</svg>
+					<input
+					v-model="household.id"
+					type="text"
+					placeholder="e.g. HH-00421"
+					maxlength="10"
+					@blur="validateId"
+					@input="clearError('id')"
+					/>
+					<svg v-if="touched.id && !errors.id" class="check-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+					<polyline points="20 6 9 17 4 12" />
+					</svg>
+				</div>
+				<span v-if="errors.id" class="error-msg">{{ errors.id }}</span>
+			</div>
 
-        <!-- Login error banner -->
-        <transition name="shake">
-          <div v-if="loginError" class="login-error">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="8" x2="12" y2="12"/>
-              <line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            {{ loginError }}
-          </div>
-        </transition>
+			<!-- PIN -->
+			<div class="field">
+				<label>4-DIGIT PIN</label>
+				<div class="pin-row">
+					<input
+					v-for="(_, i) in 4"
+					:key="i"
+					:ref="el => pinRefs[i] = el"
+					v-model="household.pin[i]"
+					type="password"
+					inputmode="numeric"
+					maxlength="1"
+					class="pin-box"
+					:class="{
+						filled:        household.pin[i],
+						'pin-error':   errors.pin && pinTouched,
+						'pin-success': !errors.pin && pinTouched && household.pin.every(d => d !== '')
+					}"
+					@input="onPinInput(i)"
+					@keydown.backspace="onPinBackspace(i)"
+					@paste.prevent="onPinPaste($event)"
+					@blur="validatePin"
+					/>
+				</div>
+				<span v-if="errors.pin && pinTouched" class="error-msg center">{{ errors.pin }}</span>
+			</div>
 
-        <button class="btn-sign" @click="handleLogin" :disabled="!isReady || loading">
-          <span v-if="!loading">Sign In Securely</span>
-          <span v-else class="spinner"></span>
-        </button>
+			<!-- Login error banner -->
+			<transition name="shake">
+			<div v-if="loginError" class="login-error">
+				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+				<circle cx="12" cy="12" r="10"/>
+				<line x1="12" y1="8" x2="12" y2="12"/>
+				<line x1="12" y1="16" x2="12.01" y2="16"/>
+				</svg>
+				{{ loginError }}
+			</div>
+			</transition>
 
-      </div>
+			<button class="btn-sign" @click="handleLogin" :disabled="!isReady || loading">
+				<span v-if="!loading">Sign In Securely</span>
+				<span v-else class="spinner"></span>
+			</button>
+
+		</div>
     </div>
-  </div>
+	</div>
+	</ion-content>
+	</ion-page>
 </template>
 
 <script setup>
@@ -205,7 +209,7 @@ async function handleLogin() {
       localStorage.setItem('householdID', household.id.trim().toUpperCase())
       
       // Redirect to dashboard/home page
-      router.push('/home')
+      await router.push('/home')
     } else {
       throw new Error(data.message || 'Login failed')
     }

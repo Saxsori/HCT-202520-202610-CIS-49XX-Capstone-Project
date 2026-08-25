@@ -1,0 +1,55 @@
+<template>
+  <ion-item button @click="handleConnect" v-if="!isConnected">
+    <ion-icon :icon="walletOutline" slot="start" />
+    <ion-label>Connect Wallet</ion-label>
+  </ion-item>
+
+  <ion-item button @click="handleLink" :disabled="linking" v-else>
+    <ion-icon :icon="walletOutline" slot="start" />
+    <ion-label>
+      {{ linking ? 'Linking...' : 'Link to my household' }}
+      <p class="address-hint">{{ shortAddress }}</p>
+    </ion-label>
+    <ion-spinner v-if="linking" slot="end" name="dots" />
+  </ion-item>
+</template>
+
+<script setup lang="ts">
+import { ref, computed } from 'vue';
+import { useWallet } from '../src/composables/useWallet';
+import { useHouseholdWalletLink } from '../src/composables/useHouseholdWalletLink';
+import { walletOutline } from 'ionicons/icons';
+
+const { address, isConnected, connect, getSigner } = useWallet();
+const { linkHousehold } = useHouseholdWalletLink();
+
+const linking = ref(false);
+
+const shortAddress = computed(() =>
+    address.value ? `${address.value.slice(0, 6)}...${address.value.slice(-4)}` : ''
+);
+
+async function handleConnect() {
+	try {
+		await connect();
+    } catch (err) {
+		console.error('connect failed', err);
+    }
+	console.log('Attempting to connect wallet...');
+	console.log('Current connection status:', isConnected.value);
+	console.log('get Signer function:', getSigner());
+}
+
+async function handleLink() {
+    linking.value = true;
+    try {
+        // householdId would come from your app's own login/session state
+        await linkHousehold('consumer_1');
+        alert('Wallet linked successfully!');
+    } catch (err: any) {
+        alert(`Linking failed: ${err.message}`);
+    } finally {
+        linking.value = false;
+    }
+}
+</script>

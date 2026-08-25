@@ -5,7 +5,7 @@ from typing import List, Optional, Tuple
 import data.models as models
 import schemas.user as schemas
  
-from core.security import hash_value
+from core.security import hash_password
 from data.repositories.user_repository import UserRepository
 from services.deployment_service import deploy_household_sim
  
@@ -17,8 +17,8 @@ class UserService:
     def register(self, data: schemas.UserCreate, vulnerability_flags: Optional[List[str]] = None) -> Tuple[models.User, str, str]:
         if self.repo.get_by_email(data.Email):
             raise ValueError("Email already registered")
-        if self.repo.get_by_location(data.HouseholdLocation):
-            raise ValueError("Household location already registered")
+        # if self.repo.get_by_location(data.HouseholdLocation):
+        #     raise ValueError("Household location already registered")
  
         hid, pin = self._generate_credentials()
         flags = data.vulnerabilityFlag
@@ -27,7 +27,7 @@ class UserService:
  
         user = models.User(
             householdID=hid,
-            pin=hash_value(pin),
+            pin=hash_password(pin),
             firstName=data.firstName,
             lastName=data.lastName,
             Email=data.Email,
@@ -56,5 +56,4 @@ class UserService:
  
     def get_all_users(self):
         return self.repo.get_all()
- 
  

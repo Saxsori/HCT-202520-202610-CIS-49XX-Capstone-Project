@@ -30,4 +30,6 @@ class VulnerabilityType(IntEnum):
     ELDERLY = 2
     CHILDREN = 3
     MEDICAL_EQUIPMENT = 5
- 
+
+
+

@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from services.admin_service import create_admin_if_missing
 from data.database import engine
 import data.models as models
-from routers import home, households, users, home, dashboard, auth
+from routers import home, households, wallet, users, home, dashboard, auth
  
 models.Base.metadata.create_all(bind=engine)
  
@@ -28,5 +28,4 @@ app.include_router(households.router)
 app.include_router(dashboard.router)
 app.include_router(users.router)
 app.include_router(auth.router)
- 
- 
+app.include_router(wallet.router)

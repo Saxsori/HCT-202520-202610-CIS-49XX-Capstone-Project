@@ -2,39 +2,39 @@ import { createRouter, createWebHistory  } from '@ionic/vue-router';
 import { RouteRecordRaw } from 'vue-router';
 
 const routes: Array<RouteRecordRaw> = [
-  {
-    path: '/',
-    redirect: '/login'
-  },
-  {
-    path: '/login',
-    name: 'Login',
-    component: () => import('@/views/LoginPage.vue')
-  },
-  {
-    path: '/ranking',
-    name: 'Ranking',
-    meta : { requiresAuth: true },
-    component: () => import('@/views/RankingPage.vue')
-  },
-  {
-    path: '/home',
-    name: 'Home',
-    component: () => import('@/views/HomePage.vue'),
-    meta: { requiresAuth: true }
-  },
-   {
-    path: '/ai-recommendation',
-    name: 'AIRecommendation',
-    meta : { requiresAuth: true },
-    component: () => import('@/views/AI-Recommendations.vue')
-  },
-  {
-    path: '/energy-forcast',
-    name: 'EnergyForcast',
-    meta : { requiresAuth: true },
-    component: () => import('@/views/EnergyForcast.vue')
-  }
+	{
+		path: '/',
+		redirect: '/login'
+	},
+	{
+		path: '/login',
+		name: 'Login',
+		component: () => import('@/views/LoginPage.vue')
+	},
+	{
+		path: '/ranking',
+		name: 'Ranking',
+		meta : { requiresAuth: true },
+		component: () => import('@/views/RankingPage.vue')
+	},
+	{
+		path: '/home',
+		name: 'Home',
+		component: () => import('@/views/HomePage.vue'),
+		meta: { requiresAuth: true }
+	},
+	{
+		path: '/ai-recommendation',
+		name: 'AIRecommendation',
+		meta : { requiresAuth: true },
+		component: () => import('@/views/AI-Recommendations.vue')
+	},
+	{
+		path: '/energy-forcast',
+		name: 'EnergyForcast',
+		meta : { requiresAuth: true },
+		component: () => import('@/views/EnergyForcast.vue')
+	}
 ];
 
 const router = createRouter({
@@ -54,5 +54,6 @@ router.beforeEach((to, from, next) => {
     next();
   }
 });
+
 
 export default router;

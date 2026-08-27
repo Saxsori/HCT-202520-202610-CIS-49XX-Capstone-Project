@@ -4,20 +4,24 @@ import { createServer } from 'http';
 import { initWebSocket, sendEnergyUpdate } from './websocket';
 import { createClient } from 'redis';
 import { runMatchingEngine } from './energy/matching-engine';
+import { getDb } from './config/database';
 
 interface EnergyUpdate {
-  timestamp: string;        // ISO 8601 format, e.g. "2025-05-02T14:30:00Z"
-  consumption: number;      // power or energy value (e.g., kWh)
-  generation: number;       // power or energy value (e.g., kWh)
-  householdId: string;      // unique identifier for the household
+	timestamp: string;        // ISO 8601 format, e.g. "2025-05-02T14:30:00Z"
+	consumption: number;      // power or energy value (e.g., kWh)
+	generation: number;       // power or energy value (e.g., kWh)
+	householdId: string;      // unique identifier for the household
 }
 
 const app = express();
 
+getDb();
+	
 // Redis client
 export const redisClient = createClient({
 	url: 'redis://redis:6379'
 });
+
 
 redisClient.on('error', (err) => console.error('Redis error:', err));
 redisClient.on('connect', () => console.log('✅ Redis connected'));

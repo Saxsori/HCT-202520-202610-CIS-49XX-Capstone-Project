@@ -110,9 +110,11 @@ services:
       - INFLUXDB_TOKEN=mytoken123
       - INFLUXDB_ORG=myorg
       - INFLUXDB_BUCKET=mybucket
+      - DB_PATH=/app/db/households.db
     volumes:
       - ./relayer:/app          
-      - /app/node_modules             
+      - /app/node_modules
+      - sqlite_data:/app/db       
     restart: always
   
   admin-dash:

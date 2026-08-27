@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from "vue"
 import { IonPage, IonContent } from "@ionic/vue"
-import EnergyChart from "../../component/EnergyChart.vue"
+import EnergyChart from "../component/EnergyChart.vue"
 import { contract } from "@/services/blockchain"
 
 // ⚡ state

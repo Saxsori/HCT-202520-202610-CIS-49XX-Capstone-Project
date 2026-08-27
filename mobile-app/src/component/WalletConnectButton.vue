@@ -16,8 +16,8 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { useWallet } from '../src/composables/useWallet';
-import { useHouseholdWalletLink } from '../src/composables/useHouseholdWalletLink';
+import { useWallet } from '../composables/useWallet';
+import { useHouseholdWalletLink } from '../composables/useHouseholdWalletLink';
 import { walletOutline } from 'ionicons/icons';
 
 const { address, isConnected, connect, getSigner } = useWallet();

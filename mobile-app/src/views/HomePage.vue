@@ -9,11 +9,28 @@
             HH-2847 · Live
           </span>
         </ion-title>
-        <ion-button slot="end" fill="clear" @click="handleLogout" class="logout-btn">
-      <ion-icon :icon="logOutOutline" slot="icon-only" />
-    </ion-button>
+		<ion-button slot="end" fill="clear" @click="openSettings">
+			<ion-icon :icon="settingsOutline" />
+		</ion-button>
       </ion-toolbar>
     </ion-header>
+
+	<ion-menu ref="settingsMenuRef" side="end" menu-id="settingsMenu" content-id="main-content" type="overlay">
+		<ion-header>
+			<ion-toolbar>
+				<ion-title>Settings</ion-title>
+			</ion-toolbar>
+		</ion-header>
+		<ion-content>
+			<ion-list>
+				<WalletConnectButton />
+				<ion-item button @click="handleLogout">
+					<ion-icon :icon="logOutOutline" slot="start" />
+					<ion-label>Logout</ion-label>
+				</ion-item>
+			</ion-list>
+      	</ion-content>
+    </ion-menu>
 
     <ion-content class="ion-padding">
       <div v-if="latestData">
@@ -117,26 +134,40 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch , onMounted} from 'vue'
 import { Chart as ChartJS, Title, Tooltip, Legend, LineElement, CategoryScale, LinearScale, Filler, PointElement } from 'chart.js'
 import { Line } from 'vue-chartjs'
 import { useHouseholdWebSocket } from '@/composables/useHouseholdWebSocket'
-import { onMounted } from 'vue';
 import { useEnergySettlement, formatWatts } from '@/composables/useWeb3';
 import type { EnergySettlement } from '@/composables/useWeb3'
-import { logOutOutline } from 'ionicons/icons'
+import { logOutOutline, settingsOutline } from 'ionicons/icons'
 import { useRouter } from 'vue-router'
+import { menuController } from '@ionic/vue'
+import WalletConnectButton from '@/component/WalletConnectButton.vue'
 
 const router = useRouter();
 
 const householdId = ref<string | null>(null)
 
+const settingsMenuRef = ref<HTMLIonMenuElement | null>(null);
+
+
 const handleLogout = async () =>  {
-  localStorage.clear();
-  await router.replace('/login');
+	localStorage.clear()
+	await menuController.close('settingsMenu')
+	await router.replace('/login')
 };
 
+function openSettings() {
+	console.log('openSettings called');
+	if (settingsMenuRef.value)
+		settingsMenuRef.value.open();
+	else
+		menuController.toggle('settingsMenu');
+}
+
 onMounted(() => {
+	menuController.enable(true, 'settingsMenu');
 	householdId.value = localStorage.getItem('householdID') || 'HH-0000'
 	listenToEnergyEvents();
 });

@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useWallet } from '../composables/useWallet';
 import { useHouseholdWalletLink } from '../composables/useHouseholdWalletLink';
 import { walletOutline } from 'ionicons/icons';
@@ -24,6 +24,13 @@ const { address, isConnected, connect, getSigner } = useWallet();
 const { linkHousehold } = useHouseholdWalletLink();
 
 const linking = ref(false);
+
+const householdId = ref<string | null>(null)
+
+
+onMounted(() => {
+	householdId.value = localStorage.getItem('householdID') || 'HH-0000'
+});
 
 const shortAddress = computed(() =>
     address.value ? `${address.value.slice(0, 6)}...${address.value.slice(-4)}` : ''
@@ -44,7 +51,7 @@ async function handleLink() {
     linking.value = true;
     try {
         // householdId would come from your app's own login/session state
-        await linkHousehold('consumer_1');
+        await linkHousehold(householdId.value);
         alert('Wallet linked successfully!');
     } catch (err: any) {
         alert(`Linking failed: ${err.message}`);

@@ -5,6 +5,7 @@ import { initWebSocket, sendEnergyUpdate } from './websocket';
 import { createClient } from 'redis';
 import { runMatchingEngine } from './energy/matching-engine';
 import { getDb } from './config/database';
+import { resolveHouseholdIdToAddress } from './wallet/wallet.repository';
 
 interface EnergyUpdate {
 	timestamp: string;        // ISO 8601 format, e.g. "2025-05-02T14:30:00Z"
@@ -16,6 +17,14 @@ interface EnergyUpdate {
 const app = express();
 
 getDb();
+ 
+// try {
+// 	const householdAddress1 = resolveHouseholdIdToAddress('HH-6644');
+// 	console.log('Resolved household addresses:', householdAddress1);
+// 	const householdAddress2 = resolveHouseholdIdToAddress('HH-7041');
+// } catch (err) {
+// 	console.error('[[Error]] Error resolving household ID to address:', err);
+// }
 	
 // Redis client
 export const redisClient = createClient({

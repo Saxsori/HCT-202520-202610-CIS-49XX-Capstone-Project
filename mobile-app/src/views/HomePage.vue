@@ -6,7 +6,7 @@
           <span class="title-text">Energy Dashboard</span>
           <span class="live-badge">
             <span class="live-dot" />
-            HH-2847 · Live
+            {{ householdId }} · Live
           </span>
         </ion-title>
 		<ion-button slot="end" fill="clear" @click="openSettings">

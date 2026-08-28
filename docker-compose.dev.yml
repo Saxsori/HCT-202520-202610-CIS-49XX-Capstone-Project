@@ -144,6 +144,19 @@ services:
       - relayer-simulator-network
     restart: always
 
+  sqlite-web:
+    image: coleifer/sqlite-web
+    container_name: sqlite-web
+    ports:
+      - "8080:8080"
+    volumes:
+      - sqlite_data:/data
+    environment:
+      - SQLITE_DATABASE=/data/households.db
+    restart: always
+    networks:
+      - dapp-network
+
 
 networks:
   dapp-network:

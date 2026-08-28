@@ -17,8 +17,11 @@ export async function submitBatchForSettlement(matches: any[], matchesHash?: str
 	// The transfers array is constructed by mapping over the matches and creating an object for each match that includes the from household ID, to household ID, and the amount of energy being transferred.
 	// The amount is converted to a BigInt using ethers.parseUnits, which allows us to handle large numbers and ensure that the amount is represented in the correct format for on-chain transactions (e.g., with 18 decimals).
     const transfers = matches.map(m => ({
-        from: m.from,        // householdId string (e.g., "consumer_1")
-        to: m.to,            // householdId string (e.g., "prosumer_2")
+		// ! here we should ideally resolve household IDs to Ethereum addresses, but for now we are using the household IDs directly as placeholders.
+		// householdId string (e.g., "consumer_1")
+        from: m.from,
+		// householdId string (e.g., "prosumer_2")
+        to: m.to,  
         // amount: ethers.parseUnits(m.amount.toString(), 18), // 18 decimals placeholder
 		amount: BigInt(Math.round(m.amount)), // ← plain watts, no scaling
 

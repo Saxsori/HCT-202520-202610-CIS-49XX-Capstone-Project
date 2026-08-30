@@ -2,7 +2,7 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-RUN pip install requests
+RUN pip install --no-cache-dir requests demandlib==0.2.2 
 
 COPY household_simulator.py .
 

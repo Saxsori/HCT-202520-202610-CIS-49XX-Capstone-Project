@@ -142,6 +142,25 @@ services:
       - relayer-simulator-network
     restart: always
 
+  energy-forecast:
+    build:
+      context: ./energy-forecast
+      dockerfile: dev.dockerfile
+    ports:
+      - "8001:8001"
+    networks:
+      - relayer-network
+      - dapp-network
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    environment:
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=mytoken123
+      - INFLUXDB_ORG=myorg
+      - INFLUXDB_BUCKET=mybucket
+    restart: always
+
 
 networks:
   dapp-network:

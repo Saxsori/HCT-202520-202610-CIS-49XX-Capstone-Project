@@ -7,93 +7,102 @@
         <div class="header">
           <div class="header-info">
             <h1>Energy Forecast</h1>
-            <p>AI prediction · 95% accuracy</p>
+            <p v-if="hours.length">AI prediction · next {{ hours.length }} hours</p>
+            <p v-else>AI prediction</p>
           </div>
-          <span class="badge-days">7-day</span>
         </div>
 
-        <!-- Period Tabs -->
-        <div class="period-tabs">
-          <button
-            v-for="period in periods"
-            :key="period"
-            :class="['period-tab', activePeriod === period ? 'active' : 'inactive']"
-            @click="activePeriod = period"
-          >{{ period }}</button>
+        <!-- Loading -->
+        <div v-if="loading" class="card status-card">
+          <p>Loading forecast…</p>
         </div>
 
-        <!-- Forecast Summary Card -->
-        <div class="card summary-card">
-          <div class="summary-row">
-            <div>
-              <div class="summary-label">TOTAL FORECAST</div>
-              <div class="summary-val green">28.4 kWh</div>
+        <!-- Error -->
+        <div v-else-if="error" class="card status-card">
+          <p>{{ error }}</p>
+        </div>
+
+        <!-- Loaded forecast -->
+        <template v-else>
+
+          <!-- Forecast Summary Card -->
+          <div class="card summary-card">
+            <div class="summary-row">
+              <div>
+                <div class="summary-label">TOTAL FORECAST</div>
+                <div class="summary-val green">{{ totalForecast }} kWh</div>
+              </div>
+              <div class="text-right">
+                <div class="summary-label">EXP. SURPLUS</div>
+                <div class="summary-val white">
+                  {{ totalSurplus >= 0 ? '+' : '' }}{{ totalSurplus.toFixed(1) }} kWh
+                </div>
+              </div>
             </div>
-            <div class="text-right">
-              <div class="summary-label">EXP. SURPLUS</div>
-              <div class="summary-val white">+9.1 kWh</div>
+
+            <!-- Bar Chart -->
+            <div class="chart">
+              <div
+                v-for="h in hours"
+                :key="h.time"
+                class="chart-col"
+              >
+                <span class="bar-val">{{ h.predicted_generation.toFixed(1) }}</span>
+                <div class="bar-wrap">
+                  <div
+                    class="bar"
+                    :class="h.energy_status === 'deficit' ? 'bar-deficit' : 'bar-surplus'"
+                    :style="{ height: barHeight(h.predicted_generation) + 'px' }"
+                  ></div>
+                </div>
+                <span class="day-label">{{ hourLabel(h.time) }}</span>
+              </div>
+            </div>
+
+            <!-- Legend -->
+            <div class="legend">
+              <span class="legend-item"><span class="dot green-dot"></span> Surplus</span>
+              <span class="legend-item"><span class="dot red-dot"></span> Deficit</span>
             </div>
           </div>
 
-          <!-- Bar Chart -->
-          <div class="chart">
+          <!-- Hourly Breakdown -->
+          <div class="section-label">HOURLY BREAKDOWN</div>
+          <div class="card breakdown-card">
             <div
-              v-for="(day, i) in chartDays"
-              :key="day.label"
-              class="chart-col"
+              v-for="(h, i) in hours"
+              :key="h.time"
+              :class="['breakdown-item', i < hours.length - 1 ? 'bordered' : '']"
             >
-              <span class="bar-val">{{ day.val }}</span>
-              <div class="bar-wrap">
-                <div
-                  class="bar"
-                  :class="day.deficit ? 'bar-deficit' : 'bar-surplus'"
-                  :style="{ height: barHeight(day.val) + 'px' }"
-                ></div>
+              <div class="breakdown-left">
+                <div class="breakdown-name" :class="{ warning: h.energy_status === 'deficit' }">
+                  {{ hourLabel(h.time) }} <span v-if="h.energy_status === 'deficit'">⚠️</span>
+                </div>
+                <div class="breakdown-sub">
+                  {{ h.predicted_generation.toFixed(1) }} gen · {{ h.predicted_consumption.toFixed(1) }} used
+                </div>
               </div>
-              <span :class="['day-label', day.today ? 'today' : '']">{{ day.label }}</span>
-            </div>
-          </div>
-
-          <!-- Legend -->
-          <div class="legend">
-            <span class="legend-item"><span class="dot green-dot"></span> Surplus</span>
-            <span class="legend-item"><span class="dot red-dot"></span> Deficit</span>
-          </div>
-        </div>
-
-        <!-- Daily Breakdown -->
-        <div class="section-label">DAILY BREAKDOWN</div>
-        <div class="card breakdown-card">
-          <div
-            v-for="(day, i) in breakdown"
-            :key="day.name"
-            :class="['breakdown-item', i < breakdown.length - 1 ? 'bordered' : '']"
-          >
-            <div class="breakdown-left">
-              <div class="breakdown-name" :class="{ warning: day.warning }">
-                {{ day.name }} <span v-if="day.warning">⚠️</span>
-              </div>
-              <div class="breakdown-sub">{{ day.gen }} gen · {{ day.used }} used</div>
-            </div>
-            <div class="breakdown-right">
-              <div class="breakdown-val" :class="day.surplus >= 0 ? 'green' : 'red'">
-                {{ day.surplus >= 0 ? '+' : '' }}{{ day.surplus }} kWh
-              </div>
-              <div class="breakdown-tag" :class="day.surplus >= 0 ? 'green' : 'red'">
-                {{ day.surplus >= 0 ? 'surplus' : 'deficit' }}
+              <div class="breakdown-right">
+                <div class="breakdown-val" :class="h.energy_balance >= 0 ? 'green' : 'red'">
+                  {{ h.energy_balance >= 0 ? '+' : '' }}{{ h.energy_balance.toFixed(1) }} kWh
+                </div>
+                <div class="breakdown-tag" :class="h.energy_balance >= 0 ? 'green' : 'red'">
+                  {{ h.energy_status }}
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- Forecast Alert -->
-        <div class="alert-card">
-          <div class="alert-label">● FORECAST ALERT</div>
-          <p class="alert-text">
-            Wednesday cloud cover drops generation to 2.1 kWh. Pre-charge battery on Tuesday's 5.2 kWh peak.
-          </p>
-          <button class="alert-btn">Action needed by Tue</button>
-        </div>
+          <!-- Forecast Alert -->
+          <div v-if="worstHour && worstHour.energy_balance < 0" class="alert-card">
+            <div class="alert-label">● FORECAST ALERT</div>
+            <p class="alert-text">
+              {{ hourLabel(worstHour.time) }} is projected to run a
+              {{ Math.abs(worstHour.energy_balance).toFixed(1) }} kWh deficit.
+            </p>
+          </div>
+
+        </template>
 
       </div>
     </ion-content>
@@ -101,30 +110,46 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { IonPage, IonContent } from '@ionic/vue';
+import { getForecast } from '@/services/forcastApi';
 
-const activePeriod = ref('7 days');
-const periods = ['7 days', '14 days', '30 days'];
+const loading = ref(true);
+const error = ref('');
+const hours = ref<any[]>([]);
 
-const chartDays = [
-  { label: 'Mon', val: 3.8, deficit: false, today: false },
-  { label: 'Tue', val: 4.2, deficit: false, today: false },
-  { label: 'Wed', val: 2.1, deficit: true,  today: true  },
-  { label: 'Thu', val: 4.9, deficit: false, today: false },
-  { label: 'Fri', val: 5.2, deficit: false, today: false },
-  { label: 'Sat', val: 4.7, deficit: false, today: false },
-  { label: 'Sun', val: 3.6, deficit: false, today: false },
-];
+onMounted(async () => {
+  const householdId = localStorage.getItem('householdID') || 'HH-0000';
 
-const breakdown = [
-  { name: 'Monday',    gen: '3.8', used: '2.6', surplus:  1.2, warning: false },
-  { name: 'Tuesday',   gen: '4.2', used: '2.8', surplus:  1.4, warning: false },
-  { name: 'Wednesday', gen: '2.1', used: '2.9', surplus: -0.8, warning: true  },
-  { name: 'Thursday',  gen: '4.9', used: '2.5', surplus:  2.4, warning: false },
-];
+  try {
+    hours.value = await getForecast(householdId);
+  } catch (e: any) {
+    error.value = e.message;
+  } finally {
+    loading.value = false;
+  }
+});
 
-const barHeight = (val: number) => Math.round((val / 5.2) * 60);
+function hourLabel(time: string) {
+  return new Date(time).toLocaleTimeString('en-US', { hour: 'numeric' }); // e.g. "2 PM"
+}
+
+const maxGen = computed(() => Math.max(1, ...hours.value.map(h => h.predicted_generation)));
+const barHeight = (val: number) => Math.round((val / maxGen.value) * 60);
+
+const totalForecast = computed(() =>
+  hours.value.reduce((sum, h) => sum + h.predicted_generation, 0).toFixed(1)
+);
+
+const totalSurplus = computed(() =>
+  hours.value.reduce((sum, h) => sum + h.energy_balance, 0)
+);
+
+const worstHour = computed(() =>
+  hours.value.length
+    ? hours.value.reduce((worst, h) => (h.energy_balance < worst.energy_balance ? h : worst))
+    : null
+);
 </script>
 
 <style scoped>
@@ -142,21 +167,6 @@ const barHeight = (val: number) => Math.round((val / 5.2) * 60);
   padding: 20px 20px 0;
 }
 
-.back-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: #1a1f2e;
-  border: 1px solid #1e2336;
-  color: #fff;
-  font-size: 20px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
 .header-info { flex: 1; }
 
 .header-info h1 {
@@ -172,46 +182,17 @@ const barHeight = (val: number) => Math.round((val / 5.2) * 60);
   margin-top: 1px;
 }
 
-.badge-days {
-  font-size: 11px;
-  font-weight: 700;
+/* Status (loading / error) */
+.status-card {
+  margin: 20px 20px 0;
+  text-align: center;
   color: #c9d1e9;
-  background: #1a1f2e;
-  border: 1px solid #1e2336;
-  border-radius: 20px;
-  padding: 4px 10px;
-}
-
-/* Period Tabs */
-.period-tabs {
-  display: flex;
-  gap: 8px;
-  padding: 16px 20px;
-}
-
-.period-tab {
-  padding: 8px 18px;
-  border-radius: 20px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  border: none;
-}
-
-.period-tab.active {
-  background: #2dff6e;
-  color: #0a0f0a;
-}
-
-.period-tab.inactive {
-  background: transparent;
-  color: #4a5568;
-  border: 1.5px solid #1e2336;
+  padding: 24px 18px;
 }
 
 /* Cards */
 .card {
-  margin: 0 20px;
+  margin: 20px 20px 0;
   border-radius: 16px;
   padding: 18px;
   background: #1a1f2e;
@@ -290,8 +271,6 @@ const barHeight = (val: number) => Math.round((val / 5.2) * 60);
   font-weight: 500;
 }
 
-.day-label.today { color: #f87171; font-weight: 700; }
-
 /* Legend */
 .legend {
   display: flex;
@@ -325,7 +304,7 @@ const barHeight = (val: number) => Math.round((val / 5.2) * 60);
 }
 
 /* Breakdown */
-.breakdown-card { padding: 0; overflow: hidden; }
+.breakdown-card { padding: 0; overflow: hidden; margin-top: 0; }
 
 .breakdown-item {
   display: flex;
@@ -389,17 +368,5 @@ const barHeight = (val: number) => Math.round((val / 5.2) * 60);
   font-size: 13px;
   color: #c9d1e9;
   line-height: 1.5;
-  margin-bottom: 14px;
-}
-
-.alert-btn {
-  padding: 8px 16px;
-  background: #2a1f0a;
-  color: #f59e0b;
-  border: 1px solid #3a2f0a;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
 }
 </style>

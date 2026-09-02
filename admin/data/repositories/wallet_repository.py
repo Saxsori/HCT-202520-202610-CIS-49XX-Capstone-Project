@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 class WalletRepository:
 	def __init__(self, db:Session):
 		self.db = db
+
 	def get_by_household_id(self, household_id: str):
 		return self.db.query(models.Wallet).filter(models.Wallet.household_id == household_id).first()
 	

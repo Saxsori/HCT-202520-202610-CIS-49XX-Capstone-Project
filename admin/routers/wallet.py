@@ -36,3 +36,12 @@ def disconnect_wallet(household_id: str, service: WalletService = Depends(get_wa
 	logger.info(f"Wallet disconnected for household: {household_id}")
 	return {"detail": "Wallet disconnected successfully"}
 
+
+@router.get("/wallet/{household_id}", response_model=schemas.WalletUser, status_code=status.HTTP_200_OK)
+def get_wallet(household_id: str, service: WalletService = Depends(get_wallet_service)):
+	logger.info(f"Fetching wallet for household: {household_id}")
+	wallet = service.get_wallet_by_household_id(household_id)
+	if not wallet:
+		raise HTTPException(status_code=404, detail="Wallet not found for the given household ID")
+	logger.info(f"Wallet fetched for household: {household_id}")
+	return wallet

@@ -4,8 +4,8 @@ import { createServer } from 'http';
 import { initWebSocket, sendEnergyUpdate } from './websocket';
 import { createClient } from 'redis';
 import { runMatchingEngine } from './energy/matching-engine';
-import { getDb } from './config/database';
-import { resolveHouseholdIdToAddress } from './wallet/wallet.repository';
+import { currentEpoch, computeClaimId, resolveHouseholdIdToAddress } from './energy/claim-utils';
+import { WalletUser } from './types/admin.types';
 
 interface EnergyUpdate {
 	timestamp: string;        // ISO 8601 format, e.g. "2025-05-02T14:30:00Z"
@@ -16,21 +16,18 @@ interface EnergyUpdate {
 
 const app = express();
 
-getDb();
- 
-// try {
-// 	const householdAddress1 = resolveHouseholdIdToAddress('HH-6644');
-// 	console.log('Resolved household addresses:', householdAddress1);
-// 	const householdAddress2 = resolveHouseholdIdToAddress('HH-7041');
-// } catch (err) {
-// 	console.error('[[Error]] Error resolving household ID to address:', err);
-// }
+// resolveHouseholdIdToAddress('HH-0359')
+// 	.then(walletUser => {
+//     	console.log('Resolved address:', walletUser);
+// 	})
+// 	.catch(error => {
+//     	console.error('Failed to resolve household:', error);
+// 	});
 	
 // Redis client
 export const redisClient = createClient({
 	url: 'redis://redis:6379'
 });
-
 
 redisClient.on('error', (err) => console.error('Redis error:', err));
 redisClient.on('connect', () => console.log('✅ Redis connected'));
@@ -38,7 +35,6 @@ redisClient.on('connect', () => console.log('✅ Redis connected'));
 
 // config 
 const PORT = process.env.PORT || 3000;
-// InfluxDB config from env
 const url = process.env.INFLUXDB_URL;
 const token = process.env.INFLUXDB_TOKEN;
 const org = process.env.INFLUXDB_ORG;
@@ -85,6 +81,45 @@ app.post('/energy', async (req: Request, res: Response) => {
 			});
 		}
 
+		// ! we need to attest the energy surplus before sending it to any where else
+		// sendEnergyUpdate(update.householdId, {
+		// 	householdId: update.householdId,
+		// 	consumption: update.consumption,
+		// 	generation: update.generation,
+		// 		// net energy (positive if generation exceeds consumption)
+		// 	net: update.generation - update.consumption,
+		// 	timestamp: update.timestamp || new Date().toISOString()
+		// });
+
+
+		// ? consumption/deficit: no attestation needed, we can send it to the matching engine directly
+		// Update net energy in Redis sorted set for matching engine
+		// The score is negative consumption to prioritize households with lower consumption in the matching engine
+		// This allows the matching engine to efficiently find households with surplus energy to match with those in need
+		// The householdId is used as the value in the sorted set, allowing us to quickly retrieve the household with the lowest consumption when needed
+		// Using a sorted set in Redis provides O(log(N)) complexity for insertion and retrieval, making it efficient for real-time energy matching scenarios
+		await redisClient.zAdd('energy:net', {
+			score: - update.consumption,
+			value: update.householdId
+		});
+
+		// ? production/surplus: we need to attest the energy surplus before sending it to any where else
+		// 
+		if (update.generation > 0) {
+			const epoch = currentEpoch(30);
+			const claimId = computeClaimId(update.householdId, epoch);
+
+			await redisClient.publish('production:claims', JSON.stringify({
+				claimId: claimId,
+				householdId: update.householdId,
+				amount: update.generation,
+				epoch: epoch,
+			}));
+
+			console.log(`[Relayer] published production claim ${claimId} for ${update.householdId}: ${update.generation}kW`);
+		}
+
+
 		// Create a new InfluxDB point
 		// point means a single data record in InfluxDB, representing a measurement with associated tags and fields
 		// In this case, we create a point for the "energy" measurement, with tags for householdId and fields for consumption and generation
@@ -95,6 +130,7 @@ app.post('/energy', async (req: Request, res: Response) => {
 			.floatField('consumption', update.consumption)
 			.floatField('generation', update.generation);
 
+
 		// Use provided timestamp or default to server now
 		// If the client provides a timestamp, we use it; otherwise, InfluxDB will assign the current server time when the point is written
 		// This allows for accurate time-series data even if the client is in a different timezone or has its own clock
@@ -102,29 +138,8 @@ app.post('/energy', async (req: Request, res: Response) => {
 			point = point.timestamp(new Date(update.timestamp));
 		}
 
-		sendEnergyUpdate(update.householdId, {
-			householdId: update.householdId,
-			consumption: update.consumption,
-			generation: update.generation,
-				// net energy (positive if generation exceeds consumption)
-			net: update.generation - update.consumption,
-			timestamp: update.timestamp || new Date().toISOString()
-		});
-
 		console.log('Writing point:', point.toLineProtocol());
 
-		// Update net energy in Redis sorted set for matching engine
-		// We calculate the net energy for the household (generation - consumption) and store it in a Redis sorted set with the householdId as the value and the net energy as the score
-		// This allows us to efficiently retrieve and sort households based on their net energy for the matching engine, which will use this data to find matches between surplus and deficit households
-		// The expire command ensures that the net energy values in Redis are only valid for a certain period (e.g., 60 seconds), which helps to keep the data fresh and relevant for real-time matching
-		const netKw = update.generation - update.consumption;
-		await redisClient.zAdd('energy:net', {
-			score: netKw,
-			value: update.householdId,
-		});
-		// TODO: We might want to set an expiration for these net energy values in Redis to ensure they don't become stale. 
-		// For example, we could set them to expire after 60 seconds, which would align with the matching engine's run frequency.
-		await redisClient.expire('energy:net', 60);
 
 		// Write the point to InfluxDB
 		// The writeApi.writePoint() method queues the point for writing, and writeApi.flush() ensures that all queued points are sent to InfluxDB immediately
@@ -249,9 +264,9 @@ async function startServer() {
 		console.log(`   curl -X POST http://localhost:${PORT}/energy -H "Content-Type: application/json" -d '{"householdId": "test", "consumption": 5.5, "generation": 2.3, "timestamp": "2025-05-02T14:30:00Z"}'`);
 		console.log(`   curl http://localhost:${PORT}/energy/test?from=-1h`);
 	});
-	runMatchingEngine().catch(err => {
-		console.log('Fatal error in matching engine:', err);
-	});
+	// runMatchingEngine().catch(err => {
+	// 	console.log('Fatal error in matching engine:', err);
+	// });
 }
 
 

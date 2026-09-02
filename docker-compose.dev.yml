@@ -10,6 +10,7 @@ services:
       - "8545:8545"
     networks:
       - dapp-network
+      - relayer-attestor-network
     environment:
       - NODE_ENV=development
     volumes:
@@ -31,6 +32,8 @@ services:
       - dapp-network
     environment:
       - NODE_ENV=development
+    env_file:
+      - .env
     volumes:
       - ./block-chain:/app
       - ./mobile-app/src/contracts:/app/outputs/mobile
@@ -52,6 +55,8 @@ services:
       - "5173:5173"
     networks:
       - dapp-network
+      - mobile-admin-network
+      - mobile-relayer-network
     depends_on:
       deploy:
         condition: service_completed_successfully
@@ -83,7 +88,7 @@ services:
       retries: 5
       start_period: 30s
     networks:
-      - relayer-network
+      - influxdb-network
     volumes:
       - influxdb-data:/var/lib/influxdb2
       - influxdb-config:/etc/influxdb2
@@ -96,9 +101,17 @@ services:
     ports:
       - "3000:3000"
     networks:
-      - relayer-network
+      - influxdb-network
       - relayer-simulator-network
-      - dapp-network
+      - redis-network
+      - mobile-relayer-network
+      - relayer-attestor-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     depends_on:
       influxdb:
         condition: service_healthy
@@ -111,10 +124,34 @@ services:
       - INFLUXDB_ORG=myorg
       - INFLUXDB_BUCKET=mybucket
       - DB_PATH=/app/db/households.db
+      - ADMIN_API_URL=http://admin-dash:8000
     volumes:
       - ./relayer:/app          
       - /app/node_modules
-      - sqlite_data:/app/db       
+    restart: always
+
+  attestor-1:
+    build:
+      context: ./attestors
+      dockerfile: dev.dockerfile
+    networks:
+      - relayer-attestor-network
+      - redis-network
+    depends_on:
+      relayer:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=development
+      - RELAYER_URL=http://relayer:3000
+      - ADMIN_API_URL=http://admin-dash:8000
+      - REDIS_URL=redis://redis:6379
+      - ETHEREUM_RPC_URL=http://hardhat:8545
+    env_file:
+      - .env
+    volumes:
+      - ./attestors:/app
+      - /app/node_modules
+    command: ["npm", "run", "dev:attestor-1"]
     restart: always
   
   admin-dash:
@@ -131,7 +168,8 @@ services:
       - ./admin:/app
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
-      - dapp-network
+      - mobile-admin-network
+      - relayer-attestor-network
     restart: always
 
   redis:
@@ -141,12 +179,11 @@ services:
     volumes:
       - redis-data:/data
     networks:
-      - relayer-simulator-network
+      - redis-network
     restart: always
 
   sqlite-web:
     image: coleifer/sqlite-web
-    container_name: sqlite-web
     ports:
       - "8080:8080"
     volumes:
@@ -154,17 +191,30 @@ services:
     environment:
       - SQLITE_DATABASE=/data/households.db
     restart: always
-    networks:
-      - dapp-network
+    depends_on:
+      - admin-dash
 
 
 networks:
   dapp-network:
     driver: bridge
-  relayer-network:
+  influxdb-network:
     driver: bridge
+    internal: true
   relayer-simulator-network:
     driver: bridge
+    internal: true
+  relayer-attestor-network:
+    driver: bridge
+    internal: true
+  redis-network:
+    driver: bridge
+    internal: true
+  mobile-relayer-network:
+    driver: bridge
+  mobile-admin-network:
+    driver: bridge
+
 
 
 volumes:

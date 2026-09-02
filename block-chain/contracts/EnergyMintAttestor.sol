@@ -24,6 +24,7 @@ contract EnergyMintAttestor {
 	event ClaimSubmission(uint256 indexed claimId);
 	event ClaimApproval(uint256 indexed claimId, address indexed attestor);
 	event ClaimExecution(uint256 indexed claimId);
+	event ClaimApproved(uint256 indexed claimId);
 
 	constructor(address[] memory _attestors, uint256 _threshold) {
 		require(_attestors.length > 0, "attestors cannot be empty");
@@ -62,6 +63,9 @@ contract EnergyMintAttestor {
 		claim.approvalCount += 1;
 
 		emit ClaimApproval(claimId, msg.sender);
+		if (claim.approvalCount >= threshold) {
+			emit ClaimApproved(claimId);
+		}
 	}
 
 	function executeClaim(uint256 claimId) external {

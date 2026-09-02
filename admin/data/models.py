@@ -18,7 +18,6 @@ class User(Base):
     wallets = relationship("Wallet", back_populates="household", cascade="all, delete-orphan")
 
 
-
 class Admin(Base):
     __tablename__ = "admins"
  

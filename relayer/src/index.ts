@@ -103,12 +103,16 @@ app.post('/energy', async (req: Request, res: Response) => {
 			value: update.householdId
 		});
 
+
 		// ? production/surplus: we need to attest the energy surplus before sending it to any where else
 		// 
 		if (update.generation > 0) {
-			const epoch = currentEpoch(30);
+			const epoch = currentEpoch(update.timestamp ? new Date(update.timestamp).getTime() : Date.now(), 10);
 			const claimId = computeClaimId(update.householdId, epoch);
 
+			
+
+			// const walletUser: WalletUser = await resolveHouseholdIdToAddress(update.householdId);
 			await redisClient.publish('production:claims', JSON.stringify({
 				claimId: claimId,
 				householdId: update.householdId,
@@ -116,8 +120,9 @@ app.post('/energy', async (req: Request, res: Response) => {
 				epoch: epoch,
 			}));
 
-			console.log(`[Relayer] published production claim ${claimId} for ${update.householdId}: ${update.generation}kW`);
+			console.log(`[Relayer] published production claim ${claimId} for ${update.householdId}: ${update.generation}kW, epoch: ${epoch}`);
 		}
+	
 
 
 		// Create a new InfluxDB point

@@ -7,7 +7,7 @@ from data.repositories.wallet_repository import WalletRepository
 from services.wallet_service import WalletService
 import logging
 
-
+logging.basicConfig(level=logging.INFO)
 router = APIRouter()
 logger = logging.getLogger(__name__)
 

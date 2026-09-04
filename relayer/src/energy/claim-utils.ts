@@ -3,8 +3,8 @@ import axios, { AxiosInstance } from 'axios';
 import { WalletUser } from '../types/admin.types';
 
 
-export function currentEpoch(intervalSeconds = 30): number {
-    return Math.floor(Date.now() / 1000 / intervalSeconds) * intervalSeconds;
+export function currentEpoch(timestamp: number, intervalSeconds: number): number {
+    return Math.floor(timestamp / 1000 / intervalSeconds) * intervalSeconds;
 }
 
 export function computeClaimId(householdId: string, epoch: number): string {

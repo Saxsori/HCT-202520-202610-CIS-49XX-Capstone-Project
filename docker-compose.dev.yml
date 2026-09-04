@@ -38,6 +38,7 @@ services:
       - ./block-chain:/app
       - ./mobile-app/src/contracts:/app/outputs/mobile
       - ./relayer/src/contracts:/app/outputs/relayer
+      - ./attestors/src/contracts:/app/outputs/attestors
       - /app/node_modules
     command: >
       sh -c "
@@ -193,6 +194,7 @@ services:
     restart: always
     depends_on:
       - admin-dash
+
 
 
 networks:

@@ -53,14 +53,14 @@ async function deployMintAttestor() {
 	}
 
 	const threshold = 2;
-	const MintAttestor = await ethers.getContractFactory("EnergyMintAttestor");
-	const mintAttestor = await MintAttestor.deploy(attestors, threshold);
+	const EnergyMintAttestor = await ethers.getContractFactory("EnergyMintAttestor");
+	const energyMintAttestor = await EnergyMintAttestor.deploy(attestors, threshold);
 
-	await mintAttestor.waitForDeployment();
+	await energyMintAttestor.waitForDeployment();
 
-	const address = await mintAttestor.getAddress();
+	const address = await energyMintAttestor.getAddress();
 
-	console.log("[SUCCESS] MintAttestor deployed to:", address);
+	console.log("[SUCCESS] EnergyMintAttestor deployed to:", address);
 	return address;
 }
 
@@ -74,7 +74,6 @@ async function changeOwnership(tokenAddress: string, mintAttestorAddress: string
 	await tx.wait();
 
 	console.log("[SUCCESS] Ownership changed to:", mintAttestorAddress);
-
 }
 
 async function main() {
@@ -105,7 +104,7 @@ async function main() {
 	const attestorsContractsDir = (() => {
 		const dockerPath = '/app/outputs/attestors';
 		if (fs.existsSync('/app/outputs')) return dockerPath;
-		return path.join(__dirname, "..", "..", "attestors", "contracts");
+		return path.join(__dirname, "..", "..", "attestors", "src", "contracts");
 	})();
 
 	// Create directories if they don't exist
@@ -117,7 +116,7 @@ async function main() {
 	});
 
 	// --- Common data to save ---
-	const contractAddressData = { EnergySettlement: settlementAddress, EnergyToken: tokenAddress, MintAttestor: mintAttestorAddress };
+	const contractAddressData = { EnergySettlement: settlementAddress, EnergyToken: tokenAddress, EnergyMintAttestor: mintAttestorAddress };
   
 	// Read the compiled artifact (ABI)
 	const settlementArtifactPath = path.join(__dirname, "..", "artifacts", "contracts", "EnergySettlement.sol", "EnergySettlement.json");
@@ -127,7 +126,7 @@ async function main() {
 	const tokenArtifactPath = path.join(__dirname, "..", "artifacts", "contracts", "EnergyToken.sol", "EnergyToken.json");
 	const tokenArtifactData = JSON.parse(fs.readFileSync(tokenArtifactPath, "utf8"));
 
-	// Read the compiled artifact (ABI) for the MintAttestor
+	// Read the compiled artifact (ABI) for the EnergyMintAttestor
 	const mintAttestorArtifactPath = path.join(__dirname, "..", "artifacts", "contracts", "EnergyMintAttestor.sol", "EnergyMintAttestor.json");
 	const mintAttestorArtifactData = JSON.parse(fs.readFileSync(mintAttestorArtifactPath, "utf8"));
 	

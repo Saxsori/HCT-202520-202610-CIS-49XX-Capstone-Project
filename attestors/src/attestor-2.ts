@@ -1,0 +1,81 @@
+import { createClient } from 'redis';
+import { ethers } from 'ethers';
+import EnergyMintAttestorAbi from './contracts/EnergyMintAttestor.json';
+import { resolveHouseholdIdToAddress } from './claim-utils';
+import deployment from './contracts/contract-address.json';
+
+
+const REDIS_URL = process.env.REDIS_URL || 'redis://redis:6379';
+
+const EMA_CONTRACT_ADDRESS = deployment.EnergyMintAttestor;
+
+// Reject claims that have a jump in energy production that is too high compared to the previous claim. 
+// This is a safeguard to prevent processing claims with unreasonably high energy production values, which could indicate an error or fraudulent activity. 
+// The value should be within a reasonable range based on historical data and expected energy production for a household.
+const MAX_JUMP_RATIO = 3.0;
+
+const recentClaims = new Map<string, number>();
+
+const provider = new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL!);
+const baseWallet = new ethers.Wallet(process.env.WALLET_ADDRESS_2_PRIVATE_KEY!, provider);
+const wallet = new ethers.NonceManager(baseWallet);
+
+const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi.abi, wallet);
+
+let queue: Promise<void> = Promise.resolve();
+
+
+async function processClaim(message) {
+	try {
+		const { claimId, householdId, amount, epoch } = JSON.parse(message);
+		
+		console.log(`[INFO] Received claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}`);
+
+		const previous = recentClaims.get(householdId);
+
+		if (previous !== undefined && previous > 0) {
+			const jumpRatio = amount / previous;
+			if (jumpRatio > MAX_JUMP_RATIO) {
+				console.error(`[REJECTED] Claim amount ${amount} kW is an implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)}). ClaimId=${claimId}, HouseholdId=${householdId}`);
+				return;
+			}
+		}
+
+		try {
+			const tx = await minAttestorContract.approveClaim(claimId);
+			await tx.wait();
+			console.log(`[INFO] Claim approved: claimId=${claimId}, householdId=${householdId}`);
+	
+			recentClaims.set(householdId, amount);
+			console.log(`[INFO] Updated recent claims for householdId=${householdId}: ${amount} kW`);
+		} catch (error) {
+			console.error('[ERROR] Failed to update recent claims:', error);
+		}
+	} catch (error) {
+		console.error(`[ERROR] Failed to process claim :`, error);
+	}
+}
+
+
+async function main () {
+	const redisClient = createClient({
+		url: REDIS_URL
+	});
+
+	await redisClient.connect();
+
+	await redisClient.subscribe('production:claims', async (message) => {
+		queue = queue.then(() => processClaim(message)).catch(err => {
+			console.error('[ERROR] Queue processing failed:', err);
+		});
+	});
+
+	console.log('[INFO] Listening for claims on Redis channel "production:claims"...');
+	await wallet.reset();
+}
+
+
+main().catch((error) => {
+	console.error(error);
+	process.exitCode = 1;
+});

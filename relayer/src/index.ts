@@ -6,6 +6,21 @@ import { createClient } from 'redis';
 import { runMatchingEngine } from './energy/matching-engine';
 import { currentEpoch, computeClaimId, resolveHouseholdIdToAddress } from './energy/claim-utils';
 import { WalletUser } from './types/admin.types';
+import { ethers } from 'ethers';
+import EnergyMintAttestorAbi from './contracts/EnergyMintAttestor.json';
+import EnergyTokenAbi from './contracts/EnergyToken.json';
+import deployment from './contracts/contract-address.json';
+
+
+const EMA_CONTRACT_ADDRESS = deployment.EnergyMintAttestor;
+const ET_CONTRACT_ADDRESS = deployment.EnergyToken;
+
+const provider = new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL!);
+const wallet = new ethers.Wallet(process.env.WALLET_ADDRESS_R_PRIVATE_KEY!, provider);
+
+const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi.abi, wallet);
+const tokenContract = new ethers.Contract(ET_CONTRACT_ADDRESS, EnergyTokenAbi.abi, wallet);
+
 
 interface EnergyUpdate {
 	timestamp: string;        // ISO 8601 format, e.g. "2025-05-02T14:30:00Z"
@@ -110,7 +125,20 @@ app.post('/energy', async (req: Request, res: Response) => {
 			const epoch = currentEpoch(update.timestamp ? new Date(update.timestamp).getTime() : Date.now(), 10);
 			const claimId = computeClaimId(update.householdId, epoch);
 
-			
+			const walletUser = await resolveHouseholdIdToAddress(update.householdId);
+			console.log('Resolved address:', walletUser.wallet_address);
+			if (!walletUser) {
+				console.error(`[ERROR] No wallet user found for householdId=${update.householdId}. Cannot publish production claim.`);
+				return;
+			}
+
+			const mintAmount = ethers.parseUnits(update.generation.toString(), 18);
+			const mintData = tokenContract.interface.encodeFunctionData("mint", [walletUser.wallet_address, mintAmount]);
+			console.log(`[INFO] Minting data prepared for claimId=${claimId}, householdId=${update.householdId}, amount=${update.generation}, epoch=${epoch}`);
+
+			const tx = await minAttestorContract.submitClaim(claimId, walletUser.wallet_address, mintAmount, mintData);
+			await tx.wait();
+			console.log(`[SUCCESS] Submitted energy claim: claimId=${claimId}, householdId=${update.householdId}, amount=${update.generation}, epoch=${epoch}, txHash=${tx.hash}`);
 
 			// const walletUser: WalletUser = await resolveHouseholdIdToAddress(update.householdId);
 			await redisClient.publish('production:claims', JSON.stringify({
@@ -123,7 +151,6 @@ app.post('/energy', async (req: Request, res: Response) => {
 			console.log(`[Relayer] published production claim ${claimId} for ${update.householdId}: ${update.generation}kW, epoch: ${epoch}`);
 		}
 	
-
 
 		// Create a new InfluxDB point
 		// point means a single data record in InfluxDB, representing a measurement with associated tags and fields

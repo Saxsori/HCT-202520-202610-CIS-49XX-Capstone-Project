@@ -1,7 +1,6 @@
 import { createClient } from 'redis';
 import { ethers } from 'ethers';
 import EnergyMintAttestorAbi from './contracts/EnergyMintAttestor.json';
-import EnergyTokenAbi from './contracts/EnergyToken.json';
 import { resolveHouseholdIdToAddress } from './claim-utils';
 import deployment from './contracts/contract-address.json';
 
@@ -9,7 +8,6 @@ import deployment from './contracts/contract-address.json';
 const REDIS_URL = process.env.REDIS_URL || 'redis://redis:6379';
 
 const EMA_CONTRACT_ADDRESS = deployment.EnergyMintAttestor;
-const ET_CONTRACT_ADDRESS = deployment.EnergyToken;
 
 // Define the maximum plausible kilowatt value, meaning any value above this is considered implausible and will be rejected.
 // This is a safeguard to prevent processing claims with unreasonably high energy production values.
@@ -22,7 +20,6 @@ const baseWallet = new ethers.Wallet(process.env.WALLET_ADDRESS_1_PRIVATE_KEY!, 
 const wallet = new ethers.NonceManager(baseWallet);
 
 const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi.abi, wallet);
-const tokenContract = new ethers.Contract(ET_CONTRACT_ADDRESS, EnergyTokenAbi.abi, wallet);
 
 let queue: Promise<void> = Promise.resolve();
 
@@ -47,14 +44,6 @@ async function processClaim(message) {
 				return;
 			}
 
-			const mintAmount = ethers.parseUnits(amount.toString(), 18);
-			const mintData = tokenContract.interface.encodeFunctionData("mint", [walletUser.wallet_address, mintAmount]);
-			console.log(`[INFO] Minting data prepared for claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}`);
-
-			const tx1 = await minAttestorContract.submitClaim(claimId, walletUser.wallet_address, mintAmount, mintData);
-			await tx1.wait();
-
-			console.log(`[SUCCESS] Submitted energy claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}, txHash=${tx1.hash}`);
 			const tx = await minAttestorContract.approveClaim(claimId);
 			await tx.wait();
 

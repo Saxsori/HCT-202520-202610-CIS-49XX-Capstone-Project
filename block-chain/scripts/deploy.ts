@@ -43,6 +43,7 @@ async function deployMintAttestor() {
 	console.log("🚀 Starting mint Attestor deployment...");
 	
 	const attestors = [
+		process.env.WALLET_ADDRESS_R,
 		process.env.WALLET_ADDRESS_1,
 		process.env.WALLET_ADDRESS_2,
 		process.env.WALLET_ADDRESS_3,

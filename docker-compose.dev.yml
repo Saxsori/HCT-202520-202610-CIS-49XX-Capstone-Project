@@ -126,6 +126,9 @@ services:
       - INFLUXDB_BUCKET=mybucket
       - DB_PATH=/app/db/households.db
       - ADMIN_API_URL=http://admin-dash:8000
+      - ETHEREUM_RPC_URL=http://hardhat:8545
+    env_file:
+      - .env
     volumes:
       - ./relayer:/app          
       - /app/node_modules
@@ -153,6 +156,30 @@ services:
       - ./attestors:/app
       - /app/node_modules
     command: ["npm", "run", "dev:attestor-1"]
+    restart: always
+  
+  attestor-2:
+    build:
+      context: ./attestors
+      dockerfile: dev.dockerfile
+    networks:
+      - relayer-attestor-network
+      - redis-network
+    depends_on:
+      relayer:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=development
+      - RELAYER_URL=http://relayer:3000
+      - ADMIN_API_URL=http://admin-dash:8000
+      - REDIS_URL=redis://redis:6379
+      - ETHEREUM_RPC_URL=http://hardhat:8545
+    env_file:
+      - .env
+    volumes:
+      - ./attestors:/app
+      - /app/node_modules
+    command: ["npm", "run", "dev:attestor-2"]
     restart: always
   
   admin-dash:

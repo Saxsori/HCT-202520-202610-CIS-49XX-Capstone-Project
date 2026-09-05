@@ -10,6 +10,7 @@ import { ethers } from 'ethers';
 import EnergyMintAttestorAbi from './contracts/EnergyMintAttestor.json';
 import EnergyTokenAbi from './contracts/EnergyToken.json';
 import deployment from './contracts/contract-address.json';
+import { startMintExecutionListener,  startMintApproverListener, startTokenMintListener } from './listener/mint-listener';
 
 
 const EMA_CONTRACT_ADDRESS = deployment.EnergyMintAttestor;
@@ -135,6 +136,7 @@ app.post('/energy', async (req: Request, res: Response) => {
 			const mintAmount = ethers.parseUnits(update.generation.toString(), 18);
 			const mintData = tokenContract.interface.encodeFunctionData("mint", [walletUser.wallet_address, mintAmount]);
 			console.log(`[INFO] Minting data prepared for claimId=${claimId}, householdId=${update.householdId}, amount=${update.generation}, epoch=${epoch}`);
+			// console.log('Mint data: mintData:', mintData, 'mintAmount:', mintAmount);
 
 			const tx = await minAttestorContract.submitClaim(claimId, walletUser.wallet_address, mintAmount, mintData);
 			await tx.wait();
@@ -296,6 +298,10 @@ async function startServer() {
 		console.log(`   curl -X POST http://localhost:${PORT}/energy -H "Content-Type: application/json" -d '{"householdId": "test", "consumption": 5.5, "generation": 2.3, "timestamp": "2025-05-02T14:30:00Z"}'`);
 		console.log(`   curl http://localhost:${PORT}/energy/test?from=-1h`);
 	});
+	// start mint listener for attestation contract
+	startMintExecutionListener(provider, EMA_CONTRACT_ADDRESS)
+	startMintApproverListener(provider, EMA_CONTRACT_ADDRESS)
+	startTokenMintListener(provider, ET_CONTRACT_ADDRESS)
 	// runMatchingEngine().catch(err => {
 	// 	console.log('Fatal error in matching engine:', err);
 	// });

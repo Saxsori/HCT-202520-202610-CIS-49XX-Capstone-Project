@@ -4,6 +4,7 @@ contract EnergyMintAttestor {
 	address[] public attestors;
 	mapping(address => bool) public isAttestor;
 	uint256 public threshold;
+	address public tokenAddress;
 
 	struct Claim {
 		address household;
@@ -23,13 +24,15 @@ contract EnergyMintAttestor {
 	}
 	event ClaimSubmission(uint256 indexed claimId);
 	event ClaimApproval(uint256 indexed claimId, address indexed attestor);
-	event ClaimExecution(uint256 indexed claimId);
-	event ClaimApproved(uint256 indexed claimId);
+	event ClaimExecution(uint256 indexed claimId, address indexed household, uint256 energyAmount);
+	event ClaimApproved(uint256 indexed claimId, address indexed household, uint256 energyAmount);
 
-	constructor(address[] memory _attestors, uint256 _threshold) {
+	constructor(address _tokenAddress, address[] memory _attestors, uint256 _threshold) {
+		require(_tokenAddress != address(0), "invalid token address");
 		require(_attestors.length > 0, "attestors cannot be empty");
 		require(_threshold > 0, "threshold cannot be zero");
 		require(_threshold <= _attestors.length, "threshold cannot exceed attestor count");
+		tokenAddress = _tokenAddress;
 		for (uint256 i = 0; i < _attestors.length; i++) {
 			address attestor = _attestors[i];
 			require(attestor != address(0), "invalid attestor");
@@ -64,7 +67,7 @@ contract EnergyMintAttestor {
 
 		emit ClaimApproval(claimId, msg.sender);
 		if (claim.approvalCount >= threshold) {
-			emit ClaimApproved(claimId);
+			emit ClaimApproved(claimId, claim.household, claim.energyAmount);
 		}
 	}
 
@@ -76,10 +79,10 @@ contract EnergyMintAttestor {
 
 		claim.executed = true;
 
-		(bool success, ) = claim.household.call{value: 0}(claim.data);
+		(bool success, ) = tokenAddress.call(claim.data);
 		require(success, "claim execution failed");
 
-		emit ClaimExecution(claimId);
+		emit ClaimExecution(claimId, claim.household, claim.energyAmount);
 	}
 
 }

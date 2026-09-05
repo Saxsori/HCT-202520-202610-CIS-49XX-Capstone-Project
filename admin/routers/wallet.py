@@ -45,3 +45,13 @@ def get_wallet(household_id: str, service: WalletService = Depends(get_wallet_se
 		raise HTTPException(status_code=404, detail="Wallet not found for the given household ID")
 	logger.info(f"Wallet fetched for household: {household_id}")
 	return wallet
+
+
+@router.get("/wallet/address/{wallet_address}", response_model=schemas.WalletUser, status_code=status.HTTP_200_OK)
+def get_wallet_by_address(wallet_address: str, service: WalletService = Depends(get_wallet_service)):
+	logger.info(f"Fetching wallet for address: {wallet_address}")
+	wallet = service.get_wallet_by_address(wallet_address)
+	if not wallet:
+		raise HTTPException(status_code=404, detail="Wallet not found for the given address")
+	logger.info(f"Wallet fetched for address: {wallet_address}")
+	return wallet

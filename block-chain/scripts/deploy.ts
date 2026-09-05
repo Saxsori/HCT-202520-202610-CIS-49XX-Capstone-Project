@@ -15,7 +15,9 @@ async function deployToken() {
 	console.log("🚀 Starting token deployment...");
 
 	const Token = await ethers.getContractFactory("EnergyToken");
-	const token = await Token.deploy(1, 20000);
+	const initialSupply = ethers.parseUnits("1", 18); // 1 kW with 18 decimals
+	const maxSupply = ethers.parseUnits("20000", 18); // 20,000 kW with 18 decimals
+	const token = await Token.deploy(initialSupply, maxSupply);
 
 	await token.waitForDeployment();
 
@@ -39,7 +41,7 @@ async function deploySettlement() {
 	return address;
 }
 
-async function deployMintAttestor() {
+async function deployMintAttestor(tokenAddress: string) {
 	console.log("🚀 Starting mint Attestor deployment...");
 	
 	const attestors = [
@@ -55,7 +57,7 @@ async function deployMintAttestor() {
 
 	const threshold = 2;
 	const EnergyMintAttestor = await ethers.getContractFactory("EnergyMintAttestor");
-	const energyMintAttestor = await EnergyMintAttestor.deploy(attestors, threshold);
+	const energyMintAttestor = await EnergyMintAttestor.deploy(tokenAddress, attestors, threshold);
 
 	await energyMintAttestor.waitForDeployment();
 
@@ -82,7 +84,7 @@ async function main() {
 
 	const tokenAddress = await deployToken();
 	const settlementAddress = await deploySettlement();
-	const mintAttestorAddress = await deployMintAttestor();
+	const mintAttestorAddress = await deployMintAttestor(tokenAddress);
 
 	await changeOwnership(tokenAddress, mintAttestorAddress);
 

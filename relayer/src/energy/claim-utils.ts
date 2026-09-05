@@ -36,3 +36,25 @@ export async function resolveHouseholdIdToAddress(householdId: string): Promise<
 	}
 }
 
+export async function reverseResolveHouseholdId(walletAddress: string): Promise<WalletUser> {
+	const apiUrl = process.env.ADMIN_API_URL;
+	if (!apiUrl) {
+		throw new Error('ADMIN_API_URL is not defined');
+	}
+	const axiosInstance: AxiosInstance = axios.create({
+		baseURL: apiUrl,
+		timeout: 5000,
+	});
+
+	try {
+		const response = await axiosInstance.get(`/wallet/address/${walletAddress}`);
+		if (response.status === 200 && response.data) {
+			return response.data as WalletUser;
+		} else {
+			throw new Error(`Failed to reverse resolve wallet address: ${walletAddress}. Status: ${response.status}`);
+		}
+	} catch (error) {
+		console.error(`Error reverse resolving wallet address: ${walletAddress}`, error);
+		throw error;
+	}
+}

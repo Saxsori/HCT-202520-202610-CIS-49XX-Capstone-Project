@@ -25,4 +25,7 @@ class WalletService:
 	
 	def get_wallet_by_household_id(self, household_id: str):
 		return self.wallet_repository.get_by_household_id(household_id)
+	
+	def get_wallet_by_address(self, wallet_address: str):
+		return self.wallet_repository.get_by_wallet_address(wallet_address)
 

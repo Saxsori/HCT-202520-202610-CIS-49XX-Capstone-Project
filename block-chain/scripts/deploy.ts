@@ -67,6 +67,19 @@ async function deployMintAttestor(tokenAddress: string) {
 	return address;
 }
 
+async function deployPaymentToken() {
+	console.log("🚀 Starting payment token deployment...")
+	const PaymentToken = await ethers.getContractFactory("PaymentToken");
+	const paymentToken = await PaymentToken.deploy();
+
+	await paymentToken.waitForDeployment();
+
+	const address = await paymentToken.getAddress();
+
+	console.log("[SUCCESS] PaymentToken deployed to:", address);
+	return address;
+}
+
 async function changeOwnership(tokenAddress: string, mintAttestorAddress: string) {
 	console.log(`🚀 Changing ownership of energy token to mint Attestor: ${mintAttestorAddress}`);
 
@@ -84,6 +97,7 @@ async function main() {
 
 	const tokenAddress = await deployToken();
 	const settlementAddress = await deploySettlement();
+	const paymentTokenAddress = await deployPaymentToken();
 	const mintAttestorAddress = await deployMintAttestor(tokenAddress);
 
 	await changeOwnership(tokenAddress, mintAttestorAddress);
@@ -119,7 +133,7 @@ async function main() {
 	});
 
 	// --- Common data to save ---
-	const contractAddressData = { EnergySettlement: settlementAddress, EnergyToken: tokenAddress, EnergyMintAttestor: mintAttestorAddress };
+	const contractAddressData = { EnergySettlement: settlementAddress, EnergyToken: tokenAddress, EnergyMintAttestor: mintAttestorAddress, PaymentToken: paymentTokenAddress };
   
 	// Read the compiled artifact (ABI)
 	const settlementArtifactPath = path.join(__dirname, "..", "artifacts", "contracts", "EnergySettlement.sol", "EnergySettlement.json");
@@ -133,6 +147,10 @@ async function main() {
 	const mintAttestorArtifactPath = path.join(__dirname, "..", "artifacts", "contracts", "EnergyMintAttestor.sol", "EnergyMintAttestor.json");
 	const mintAttestorArtifactData = JSON.parse(fs.readFileSync(mintAttestorArtifactPath, "utf8"));
 	
+
+	// Read the compiled artifact (ABI) for the PaymentToken
+	const paymentTokenArtifactPath = path.join(__dirname, "..", "artifacts", "contracts", "PaymentToken.sol", "PaymentToken.json");
+	const paymentTokenArtifactData = JSON.parse(fs.readFileSync(paymentTokenArtifactPath, "utf8"));
 	
 	// --- Save to Mobile App ---
 	// Save address
@@ -157,6 +175,12 @@ async function main() {
 	fs.writeFileSync(
 		path.join(mobileContractsDir, "EnergyToken.json"),
 		JSON.stringify(tokenArtifactData, null, 2)
+	);
+
+	// Save ABI for PaymentToken
+	fs.writeFileSync(
+		path.join(mobileContractsDir, "PaymentToken.json"),
+		JSON.stringify(paymentTokenArtifactData, null, 2)
 	);
 
 	console.log(`[SUCCESS] Contract artifacts saved to mobile app: ${mobileContractsDir}`);
@@ -186,9 +210,14 @@ async function main() {
 		path.join(relayerContractsDir, "EnergySettlement.json"),
 		JSON.stringify(settlementArtifactData, null, 2)
 	);
+
+	// Save ABI for PaymentToken
+	fs.writeFileSync(
+		path.join(relayerContractsDir, "PaymentToken.json"),
+		JSON.stringify(paymentTokenArtifactData, null, 2)
+	);
 	console.log(`[SUCCESS] Contract artifacts saved to relayer: ${relayerContractsDir}`);
 
-	console.log("[SUCCESS] Deployment complete!");
 
 
 	// --- Save to Attestors ---
@@ -215,7 +244,15 @@ async function main() {
 		path.join(attestorsContractsDir, "EnergySettlement.json"),
 		JSON.stringify(settlementArtifactData, null, 2)
 	);
+
+	// Save ABI for PaymentToken
+	fs.writeFileSync(
+		path.join(attestorsContractsDir, "PaymentToken.json"),
+		JSON.stringify(paymentTokenArtifactData, null, 2)
+	);
+	
 	console.log(`[SUCCESS] Contract artifacts saved to attestors: ${attestorsContractsDir}`);
+	console.log("[SUCCESS] Deployment complete!");
 }
 
 main().catch((error) => {

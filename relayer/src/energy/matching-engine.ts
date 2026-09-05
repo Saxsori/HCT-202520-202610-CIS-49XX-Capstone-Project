@@ -58,15 +58,15 @@ export async function runMatchingEngine() {
 			console.log('Deficit nodes:', deficit);
 
 			// 3. Run the matching algorithm
-			const matches = simpleGreedyMatch(surplus, deficit);
+			const result = simpleGreedyMatch(surplus, deficit);
 
-			console.log('Matches found:', matches);
+			console.log('Matches found:', result.matches);
 
 			// 4. DO NOT submit yet. Store matches temporarily.
-			if (matches.length > 0) {
+			if (result.matches.length > 0) {
 			    // Hash or prepare matches for later on-chain verification and batching.
 			    // We'll store them in a temporary store (e.g., another Redis list or in-memory array).
-			    await storeMatchesForBatching(matches);
+			    await storeMatchesForBatching(result.matches);
 			}
 			const elapsed = Date.now() - startTime;
 			const delay = Math.max(0, 30000 - elapsed); // run every 30 sec

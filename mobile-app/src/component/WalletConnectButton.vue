@@ -26,7 +26,7 @@ const { linkHousehold } = useHouseholdWalletLink();
 const { approveTokensForTrading } = useOnboarding();
 const linking = ref(false);
 
-const householdId = ref<string | null>(null)
+const householdId = ref<string>("");
 
 
 onMounted(() => {

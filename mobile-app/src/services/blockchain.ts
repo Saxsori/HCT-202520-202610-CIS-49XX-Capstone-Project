@@ -1,5 +1,5 @@
 import Web3 from "web3"
-import contractJson from "@/contracts/EnergyTrading.json"
+import contractJson from "@/contracts/EnergySettlement.json"
 import addressJson from "@/contracts/contract-address.json"
 
 // ⚡ WebSocket provider (REQUIRED for events)
@@ -12,7 +12,7 @@ export const web3 = new Web3(
 // ⚡ Contract instance
 export const contract = new web3.eth.Contract(
   contractJson.abi as any,
-  addressJson.EnergyTrading
+  addressJson.EnergySettlement
 )
 
 /**

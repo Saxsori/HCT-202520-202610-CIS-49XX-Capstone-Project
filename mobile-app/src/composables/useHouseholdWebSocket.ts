@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted, watch } from 'vue';
+import { ref, onMounted, onUnmounted, watch, MaybeRefOrGetter, toValue } from 'vue';
 import { io, Socket } from 'socket.io-client';
 
 export interface EnergyUpdate {
@@ -9,7 +9,7 @@ export interface EnergyUpdate {
 	timestamp: number;
 }
 
-export function useHouseholdWebSocket(householdId: string, serverUrl: string) {
+export function useHouseholdWebSocket(householdId: MaybeRefOrGetter<string>, serverUrl: string) {
 	const isConnected = ref(false);
 	const latestData = ref<EnergyUpdate | null>(null);
 	const error = ref<string | null>(null);
@@ -61,9 +61,13 @@ export function useHouseholdWebSocket(householdId: string, serverUrl: string) {
 		isConnected.value = false;
 	};
 
-	watch(householdId, (id) => {
-		if (id) connect(id)
-	}, { immediate: true });
+	watch(
+		() => toValue(householdId),
+		(id) => {
+			if (id) connect(id);
+		},
+		{ immediate: true }
+	);
 
 	onUnmounted(() => disconnect());
 

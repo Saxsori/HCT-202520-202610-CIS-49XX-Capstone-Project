@@ -152,7 +152,7 @@ console.log('HomePage.vue - balance:', balance.value, 'loading:', loading.value)
 
 const router = useRouter();
 
-const householdId = ref<string | null>(null)
+const householdId = ref<string>('')
 
 const settingsMenuRef = ref<HTMLIonMenuElement | null>(null);
 

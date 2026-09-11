@@ -4,10 +4,32 @@ type WalletCreate = {
 	address: string;
 	signature: string;
 };
+type WalletUser = {
+	id: number;
+	wallet_address: string;
+	household_id: string;
+};
 export function useHouseholdWalletLink() {
     const { address, getSigner } = useWallet();
 
-    async function linkHousehold(householdId: string) {
+	async function getWalletAddressbyHousehold(householdId: string) {
+		const res = await fetch(`http://localhost:8000/wallet/${householdId}`, {
+			method: 'GET',
+		});
+
+		if (!res.ok) {
+			const err = await res.json();
+			console.error('Failed to get wallet address by household', err);
+			throw new Error(err.error || 'failed to get wallet address');
+		}
+
+		// the response is WalletCreate type, but we only need the address
+		const wallet: WalletUser = await res.json();
+		console.log(`Fetched wallet address for household ${householdId}: ${wallet.wallet_address}`);
+		return wallet.wallet_address;
+	}
+
+    async function linkHousehold(householdId: string) : Promise<WalletUser> {
         const signer = await getSigner();
         const message = `Link wallet to household ${householdId}`;
         const signature = await signer.signMessage(message);
@@ -30,7 +52,9 @@ export function useHouseholdWalletLink() {
             throw new Error(err.error || 'linking failed');
         }
 
-        return res.json();
+        const wallet: WalletUser = await res.json();
+		console.log(`Linked wallet ${wallet.wallet_address} to household ${wallet.household_id}`);
+		return wallet;
     }
 
 	async function unlinkHousehold(householdId: string) {
@@ -46,5 +70,5 @@ export function useHouseholdWalletLink() {
 		return res.json();
 	}
 
-    return { linkHousehold, unlinkHousehold };
+    return { linkHousehold, unlinkHousehold, getWalletAddressbyHousehold };
 }

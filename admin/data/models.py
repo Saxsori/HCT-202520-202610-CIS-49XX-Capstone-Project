@@ -35,3 +35,14 @@ class Wallet(Base):
 	wallet_address = Column(String, unique=True, index=True, nullable=False)
 	signature = Column(String, nullable=False)
 	household = relationship("User", back_populates="wallets")
+
+
+class OnboardingStatus(Base):
+	__tablename__ = "onboarding_status"
+
+	id = Column(Integer, primary_key=True, index=True)
+	household_id = Column(String, ForeignKey("users.householdID", ondelete="CASCADE"), unique=True, nullable=False)
+	is_onboarded = Column(Boolean, default=False)
+	onboarding_at = Column(String, nullable=True)
+	household = relationship("User", backref="onboarding_status")
+

@@ -14,3 +14,4 @@ class WalletUser(BaseModel):
 
 	class Config:
 		orm_mode = True
+

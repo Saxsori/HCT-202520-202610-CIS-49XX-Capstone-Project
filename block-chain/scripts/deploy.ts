@@ -124,8 +124,14 @@ async function main() {
 		return path.join(__dirname, "..", "..", "attestors", "src", "contracts");
 	})();
 
+	const adminContractsDir = (() => {
+		const dockerPath = '/app/outputs/admin';
+		if (fs.existsSync('/app/outputs')) return dockerPath;
+		return path.join(__dirname, "..", "..", "admin", "contracts");
+	})();
+
 	// Create directories if they don't exist
-	[mobileContractsDir, relayerContractsDir, attestorsContractsDir].forEach(dir => {
+	[mobileContractsDir, relayerContractsDir, attestorsContractsDir, adminContractsDir].forEach(dir => {
 		if (!fs.existsSync(dir)) {
 			fs.mkdirSync(dir, { recursive: true });
 			console.log(`[INFO] Created directory: ${dir}`);
@@ -151,7 +157,8 @@ async function main() {
 	// Read the compiled artifact (ABI) for the PaymentToken
 	const paymentTokenArtifactPath = path.join(__dirname, "..", "artifacts", "contracts", "PaymentToken.sol", "PaymentToken.json");
 	const paymentTokenArtifactData = JSON.parse(fs.readFileSync(paymentTokenArtifactPath, "utf8"));
-	
+
+
 	// --- Save to Mobile App ---
 	// Save address
 	fs.writeFileSync(
@@ -182,7 +189,6 @@ async function main() {
 		path.join(mobileContractsDir, "PaymentToken.json"),
 		JSON.stringify(paymentTokenArtifactData, null, 2)
 	);
-
 	console.log(`[SUCCESS] Contract artifacts saved to mobile app: ${mobileContractsDir}`);
 
 
@@ -219,7 +225,6 @@ async function main() {
 	console.log(`[SUCCESS] Contract artifacts saved to relayer: ${relayerContractsDir}`);
 
 
-
 	// --- Save to Attestors ---
 	// Save address
 	fs.writeFileSync(
@@ -250,8 +255,43 @@ async function main() {
 		path.join(attestorsContractsDir, "PaymentToken.json"),
 		JSON.stringify(paymentTokenArtifactData, null, 2)
 	);
-	
 	console.log(`[SUCCESS] Contract artifacts saved to attestors: ${attestorsContractsDir}`);
+
+
+	// --- Save to Admin ---
+	// Save address
+	fs.writeFileSync(
+		path.join(adminContractsDir, "contract-address.json"),
+		JSON.stringify(contractAddressData, null, 2)
+	);
+
+	// Save ABI for EnergyMintAttestor
+	fs.writeFileSync(
+		path.join(adminContractsDir, "EnergyMintAttestor.json"),
+		JSON.stringify(mintAttestorArtifactData, null, 2)
+	);
+
+	// Save ABI for EnergyToken
+	fs.writeFileSync(
+		path.join(adminContractsDir, "EnergyToken.json"),
+		JSON.stringify(tokenArtifactData, null, 2)
+	);
+
+	// Save ABI for EnergySettlement
+	fs.writeFileSync(
+		path.join(adminContractsDir, "EnergySettlement.json"),
+		JSON.stringify(settlementArtifactData, null, 2)
+	);
+
+	// Save ABI for PaymentToken
+	fs.writeFileSync(
+		path.join(adminContractsDir, "PaymentToken.json"),
+		JSON.stringify(paymentTokenArtifactData, null, 2)
+	);
+
+	console.log(`[SUCCESS] Contract artifacts saved to admin: ${adminContractsDir}`);
+
+	
 	console.log("[SUCCESS] Deployment complete!");
 }
 

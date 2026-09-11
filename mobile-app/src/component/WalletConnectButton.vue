@@ -19,10 +19,11 @@ import { ref, computed, onMounted } from 'vue';
 import { useWallet } from '../composables/useWallet';
 import { useHouseholdWalletLink } from '../composables/useHouseholdWalletLink';
 import { walletOutline } from 'ionicons/icons';
+import { useOnboarding } from '../composables/useOnboarding';
 
 const { address, isConnected, connect, getSigner } = useWallet();
 const { linkHousehold } = useHouseholdWalletLink();
-
+const { approveTokensForTrading } = useOnboarding();
 const linking = ref(false);
 
 const householdId = ref<string | null>(null)
@@ -51,7 +52,15 @@ async function handleLink() {
     linking.value = true;
     try {
         // householdId would come from your app's own login/session state
-        await linkHousehold(householdId.value);
+        const wallet = await linkHousehold(householdId.value);
+		if (wallet && wallet.wallet_address) {
+			console.log(`Wallet linked successfully: ${wallet.wallet_address}`);
+			if (!isConnected.value) {
+				await connect();
+			}
+			await approveTokensForTrading();
+		}
+
         alert('Wallet linked successfully!');
     } catch (err: any) {
         alert(`Linking failed: ${err.message}`);

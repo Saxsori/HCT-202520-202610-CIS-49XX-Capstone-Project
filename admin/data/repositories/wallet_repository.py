@@ -13,7 +13,7 @@ class WalletRepository:
 	
 	def get_by_wallet_address(self, wallet_address: str):
 		return self.db.query(models.Wallet).filter(models.Wallet.wallet_address == wallet_address).first()
-
+	
 	def delete_by_household_id(self, household_id: str):
 		wallet = self.get_by_household_id(household_id)
 		if wallet:

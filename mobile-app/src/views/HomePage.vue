@@ -7,6 +7,7 @@
           <span class="live-badge">
             <span class="live-dot" />
             {{ householdId }} · Live
+			{{ balance !== null ? `${balance} HCT` : 'Loading balance...' }}
           </span>
         </ion-title>
 		<ion-button slot="end" fill="clear" @click="openSettings">
@@ -144,6 +145,10 @@ import { logOutOutline, settingsOutline } from 'ionicons/icons'
 import { useRouter } from 'vue-router'
 import { menuController } from '@ionic/vue'
 import WalletConnectButton from '@/component/WalletConnectButton.vue'
+import { usePaymentTokenBalance } from '../composables/usePaymentTokenBalance';
+
+const { balance, loading, errorBalance, fetchBalanceByHousehold } = usePaymentTokenBalance();
+console.log('HomePage.vue - balance:', balance.value, 'loading:', loading.value);
 
 const router = useRouter();
 
@@ -170,6 +175,7 @@ onMounted(() => {
 	menuController.enable(true, 'settingsMenu');
 	householdId.value = localStorage.getItem('householdID') || 'HH-0000'
 	listenToEnergyEvents();
+	fetchBalanceByHousehold(householdId.value);
 });
 
 

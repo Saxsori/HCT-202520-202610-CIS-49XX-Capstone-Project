@@ -1,243 +1,207 @@
-import pandas as pd
 import numpy as np
+import pandas as pd
 import torch
 
 from core.model import pipeline
 from influxdb.client import InfluxDBService
-from config import CONTEXT_HOURS, FORECAST_HOURS, MIN_HISTORY_HOURS
-
+from config import (
+    CONTEXT_HOURS,
+    FORECAST_HOURS,
+    MIN_HISTORY_HOURS,
+    LOCAL_TIMEZONE,
+)
 
 influx = InfluxDBService()
 
 
-# Raised when there isn't enough real history yet.
-class NotEnoughHistoryError(Exception):
+def format_time(hours):
+    if hours < 1:
+        return f"{hours * 60:.0f} min"
+    return f"{round(hours)} hr"
 
-    def __init__(self, hours_collected: float, hours_required: float):
-        self.hours_collected = round(hours_collected, 1)
-        self.hours_required = hours_required
-        self.hours_remaining = round(
-            hours_required - hours_collected, 1
-        )
+
+class NotEnoughHistoryError(Exception):
+    def __init__(self, collected, required):
+        self.hours_collected = collected
+        self.hours_required = required
+        self.hours_remaining = max(0, required - collected)
 
         super().__init__(
-            f"Only {self.hours_collected}h of data collected so far — "
-            f"need {hours_required}h before a forecast can be made. "
-            f"Come back in about {self.hours_remaining}h."
+            f"Not enough data: {format_time(collected)} / "
+            f"{format_time(required)} required."
         )
 
 
-def _forecast(data, column, hours):
+def _prepare_data(data):
+    data = data.copy()
 
-    history = torch.tensor(
-        data[column].values,
-        dtype=torch.float32
+    data["ds"] = pd.to_datetime(data["ds"], utc=True)
+    data["ds"] = data["ds"].dt.tz_convert(LOCAL_TIMEZONE)
+
+    return (
+        data.sort_values("ds")
+        .drop_duplicates("ds")
+        .reset_index(drop=True)
     )
 
-    # Chronos-Bolt expects the historical values through `inputs`
+
+def _forecast(data, column, hours, start_time=None):
+    history = torch.tensor(
+        data[column].values,
+        dtype=torch.float32,
+    )
+
     quantiles, prediction = pipeline.predict_quantiles(
         inputs=history,
         prediction_length=hours,
-        quantile_levels=[0.1, 0.5, 0.9]
+        quantile_levels=[0.1, 0.5, 0.9],
     )
 
-    dates = pd.date_range(
-        data["ds"].iloc[-1],
-        periods=hours + 1,
-        freq="h"
-    )[1:]
+    if start_time is None:
+        start_time = pd.Timestamp.now(tz=LOCAL_TIMEZONE).ceil("h")
+
+    forecast_times = pd.date_range(
+        start=start_time,
+        periods=hours,
+        freq="h",
+    )
 
     return pd.DataFrame({
-        # IMPORTANT:
-        # Convert pandas Timestamp to a normal Python string
-        # so Pydantic can validate it as `time: str`.
-        "time": dates.map(lambda x: x.isoformat()),
-
-        "prediction": prediction[0]
-            .detach()
-            .cpu()
-            .numpy()
-            .clip(0),
-
-        "lower": quantiles[0, :, 0]
-            .detach()
-            .cpu()
-            .numpy()
-            .clip(0),
-
-        "upper": quantiles[0, :, 2]
+        "time": forecast_times,
+        "prediction": (
+            prediction[0]
             .detach()
             .cpu()
             .numpy()
             .clip(0)
+        ),
+        "lower": (
+            quantiles[0, :, 0]
+            .detach()
+            .cpu()
+            .numpy()
+            .clip(0)
+        ),
+        "upper": (
+            quantiles[0, :, 2]
+            .detach()
+            .cpu()
+            .numpy()
+            .clip(0)
+        ),
     })
 
 
 def get_forecast(household_id):
-
-    data = influx.get_recent_energy(
-        household_id,
-        CONTEXT_HOURS
+    data = _prepare_data(
+        influx.get_recent_energy(
+            household_id,
+            CONTEXT_HOURS,
+        )
     )
 
-    # Need at least two records to calculate a time span
     if len(data) < 2:
         raise ValueError(
             f"No data yet for household '{household_id}'."
         )
 
-    data["ds"] = pd.to_datetime(data["ds"])
-
-    # Calculate how much real time the data actually covers.
     span_hours = (
-        (data["ds"].max() - data["ds"].min()).total_seconds()
-        / 3600
-    )
+        data["ds"].iloc[-1] - data["ds"].iloc[0]
+    ).total_seconds() / 3600
 
     if span_hours < MIN_HISTORY_HOURS:
         raise NotEnoughHistoryError(
-            hours_collected=span_hours,
-            hours_required=MIN_HISTORY_HOURS
+            span_hours,
+            MIN_HISTORY_HOURS,
         )
 
-    # Forecast consumption
     consumption = _forecast(
         data,
         "consumption",
-        FORECAST_HOURS
+        FORECAST_HOURS,
     )
 
-    # Forecast generation
     generation = _forecast(
         data,
         "generation",
-        FORECAST_HOURS
+        FORECAST_HOURS,
     )
 
     result = pd.DataFrame({
         "time": consumption["time"],
-
-        "predicted_consumption":
-            consumption["prediction"],
-
-        "predicted_generation":
-            generation["prediction"],
-
-        "consumption_lower":
-            consumption["lower"],
-
-        "consumption_upper":
-            consumption["upper"],
-
-        "generation_lower":
-            generation["lower"],
-
-        "generation_upper":
-            generation["upper"],
+        "predicted_consumption": consumption["prediction"],
+        "predicted_generation": generation["prediction"],
+        "consumption_lower": consumption["lower"],
+        "consumption_upper": consumption["upper"],
+        "generation_lower": generation["lower"],
+        "generation_upper": generation["upper"],
     })
 
-    # Calculate energy balance
     result["energy_balance"] = (
         result["predicted_generation"]
         - result["predicted_consumption"]
     )
 
-    # Determine energy status
     result["energy_status"] = np.where(
         result["energy_balance"] >= 0,
         "surplus",
-        "deficit"
+        "deficit",
     )
 
-    # Determine household type
     result["household_type"] = np.where(
         result["predicted_generation"] > 0.5,
         "Prosumer",
-        "Consumer"
+        "Consumer",
     )
 
     return result.round(2)
 
 
 def display_forecast(household_id):
-
     try:
         result = get_forecast(household_id)
 
     except NotEnoughHistoryError as e:
-
+        print(f"\n⏳ Not enough data for '{household_id}'.")
         print(
-            f"\n⏳ Not enough Data history yet "
-            f"for '{household_id}'."
+            f"   Collected: {format_time(e.hours_collected)} / "
+            f"{format_time(e.hours_required)} required"
         )
-
         print(
-            f"   Collected: "
-            f"{e.hours_collected}h / "
-            f"{e.hours_required}h required"
+            f"   Remaining: {format_time(e.hours_remaining)}"
         )
-
-        print(
-            f"   Come back in about "
-            f"{e.hours_remaining}h."
-        )
-
         return
 
     except ValueError as e:
-
-        print(f"\n⚠️  {e}")
-
+        print(f"\n⚠️ {e}")
         return
 
-    # Retrieve the historical data used for the forecast
-    data = influx.get_recent_energy(
-        household_id,
-        CONTEXT_HOURS
+    data = _prepare_data(
+        influx.get_recent_energy(
+            household_id,
+            CONTEXT_HOURS,
+        )
     )
-
-    data["ds"] = pd.to_datetime(data["ds"])
 
     print("\n" + "=" * 70)
     print("              HISTORICAL DATA USED FOR FORECAST")
     print("=" * 70)
 
     print(
-        data[
-            ["ds", "consumption", "generation"]
-        ].to_string(index=False)
+        data[["ds", "consumption", "generation"]]
+        .to_string(index=False)
     )
 
-    print(
-        f"\nNumber of historical records used: "
-        f"{len(data)}"
-    )
-
-    print(
-        f"Historical data starts: "
-        f"{data['ds'].iloc[0]}"
-    )
-
-    print(
-        f"Historical data ends:   "
-        f"{data['ds'].iloc[-1]}"
-    )
+    print(f"\nHistorical records: {len(data)}")
+    print(f"Last actual reading: {data['ds'].iloc[-1]}")
+    print(f"First forecast hour: {result['time'].iloc[0]}")
 
     print("\n" + "=" * 70)
-
-    print(
-        f"             NEXT {FORECAST_HOURS}-HOUR "
-        f"ENERGY FORECAST"
-    )
-
+    print(f"             NEXT {FORECAST_HOURS}-HOUR FORECAST")
     print("=" * 70)
 
     for _, row in result.iterrows():
-
-        # `time` is now a string, so convert it back to Timestamp
-        # only for displaying the hour in the terminal.
-        time = pd.to_datetime(row["time"]).strftime("%-I %p")
-
+        time = row["time"].strftime("%-I %p")
         balance = row["energy_balance"]
 
         status = (
@@ -254,41 +218,70 @@ def display_forecast(household_id):
 
         print(
             f"{time:<8} | "
-            f"Consumption: "
-            f"{row['predicted_consumption']:.2f} kWh | "
-            f"Generation: "
-            f"{row['predicted_generation']:.2f} kWh | "
-            f"{status} | "
-            f"{balance_text} | "
-            f"Household Type: "
-            f"{row['household_type']}"
+            f"Consumption: {row['predicted_consumption']:.2f} kWh | "
+            f"Generation: {row['predicted_generation']:.2f} kWh | "
+            f"{status} | {balance_text}"
         )
 
     print("\n" + "=" * 70)
-    print("                  CONFIDENCE INTERVALS")
+    print("                  FORECAST COMPLETE")
     print("=" * 70)
 
-    for _, row in result.iterrows():
 
-        time = pd.to_datetime(row["time"]).strftime("%-I %p")
+def calculate_ai_accuracy(household_id):
+    data = _prepare_data(
+        influx.get_recent_energy(
+            household_id,
+            CONTEXT_HOURS + FORECAST_HOURS,
+        )
+    )
 
-        print(
-            f"{time:<8} | "
-            f"Consumption: "
-            f"{row['consumption_lower']:.2f} - "
-            f"{row['consumption_upper']:.2f} kWh | "
-            f"Generation: "
-            f"{row['generation_lower']:.2f} - "
-            f"{row['generation_upper']:.2f} kWh"
+    if len(data) < CONTEXT_HOURS + FORECAST_HOURS:
+        return None
+
+    history = data.iloc[:-FORECAST_HOURS]
+    actual  = data.iloc[-FORECAST_HOURS:].reset_index(drop=True)
+
+    backtest_start = (
+        history["ds"].iloc[-1].floor("h")
+        + pd.Timedelta(hours=1)
+    )
+
+    expected_times = pd.date_range(
+        start=backtest_start,
+        periods=FORECAST_HOURS,
+        freq="h",
+    )
+
+    if not pd.DatetimeIndex(actual["ds"]).equals(expected_times):
+        return None
+
+    accuracies = []
+
+    for column in ["consumption", "generation"]:
+        forecast = _forecast(
+            history,
+            column,
+            FORECAST_HOURS,
+            start_time=backtest_start,
         )
 
-    print("\n" + "=" * 70)
-    print("                    FORECAST COMPLETE")
-    print("=" * 70)
+        predicted = forecast["prediction"].to_numpy()
+        real      = actual[column].to_numpy()
+
+        denominator = (np.abs(real) + np.abs(predicted)) / 2
+        valid = denominator > 0
+
+        if valid.any():
+            smape = (
+                np.abs(real[valid] - predicted[valid])
+                / denominator[valid]
+            ).mean()
+
+            accuracies.append(np.clip((1 - smape) * 100, 0, 100))
+
+    return round(float(np.mean(accuracies)), 1) if accuracies else None
 
 
 if __name__ == "__main__":
-
-    # Use the household that is currently receiving test data.
-    display_forecast("HH-3257")
-
+    display_forecast("HH-8287")

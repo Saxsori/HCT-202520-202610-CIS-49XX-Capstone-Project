@@ -15,7 +15,7 @@ INFLUXDB_BUCKET = os.getenv("INFLUXDB_BUCKET", "mybucket")
 MODEL_NAME = os.getenv("MODEL_NAME", "amazon/chronos-bolt-tiny")
 
 # How many past hours of data to feed the model as context
-CONTEXT_HOURS = int(os.getenv("CONTEXT_HOURS", "48"))
+CONTEXT_HOURS = int(os.getenv("CONTEXT_HOURS", "42"))
 
 # How many hours ahead to forecast
 FORECAST_HOURS = int(os.getenv("FORECAST_HOURS", "6"))

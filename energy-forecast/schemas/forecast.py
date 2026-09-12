@@ -1,7 +1,7 @@
 
 from pydantic import BaseModel
 from typing import List
-
+from typing import Optional
 
 class ForecastHour(BaseModel):
     time: str
@@ -20,3 +20,8 @@ class ForecastResponse(BaseModel):
     household_id: str
     forecast: List[ForecastHour]
 
+class AccuracyResponse(BaseModel):
+    household_id: str
+    accuracy_percent: Optional[float]
+    evaluated_hours: int
+    message: str

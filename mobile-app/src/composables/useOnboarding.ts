@@ -6,7 +6,7 @@ import deployment from '@/contracts/contract-address.json';
 
 const PAYMENT_TOKEN_ADDRESS = deployment.PaymentToken;
 const ENERGY_TOKEN_ADDRESS = deployment.EnergyToken;
-const SETTLEMENT_ADDRESS = deployment.EnergyMintAttestor;
+const SETTLEMENT_ADDRESS = deployment.EnergySettlement;
 
 export function useOnboarding() {
     const { getSigner } = useWallet();
@@ -42,5 +42,23 @@ export function useOnboarding() {
         return true;
     }
 
-    return { approveTokensForTrading };
+	async function checkAllowance(): Promise<{ paymentTokenApproved: boolean; energyTokenApproved: boolean }> {
+		const signer = await getSigner();
+		const userAddress = await signer.getAddress();
+		const paymentToken = new ethers.Contract(PAYMENT_TOKEN_ADDRESS, PaymentTokenAbi.abi, signer);
+		const energyToken = new ethers.Contract(ENERGY_TOKEN_ADDRESS, EnergyTokenAbi.abi, signer);
+
+		const paymentAllowance = await paymentToken.allowance(userAddress, SETTLEMENT_ADDRESS);
+		const energyAllowance = await energyToken.allowance(userAddress, SETTLEMENT_ADDRESS);
+
+		console.log('Payment Token Allowance:', paymentAllowance);
+		console.log('Energy Token Allowance:', energyAllowance);
+
+		return {
+			paymentTokenApproved: paymentAllowance >= ethers.MaxUint256 / 2n,
+			energyTokenApproved: energyAllowance >= ethers.MaxUint256 / 2n
+		};
+	}
+
+    return { approveTokensForTrading, checkAllowance };
 }

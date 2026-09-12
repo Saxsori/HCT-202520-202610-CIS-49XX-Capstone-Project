@@ -5,40 +5,17 @@ import { initWebSocket, sendEnergyUpdate } from './websocket';
 import { createClient } from 'redis';
 import { runMatchingEngine } from './energy/matching-engine';
 import { currentEpoch, computeClaimId, resolveHouseholdIdToAddress } from './energy/claim-utils';
-import { WalletUser } from './types/admin.types';
 import { ethers } from 'ethers';
-import EnergyMintAttestorAbi from './contracts/EnergyMintAttestor.json';
-import EnergyTokenAbi from './contracts/EnergyToken.json';
-import deployment from './contracts/contract-address.json';
 import { startMintExecutionListener,  startMintApproverListener, startTokenMintListener } from './listener/mint-listener';
-
+import { relayerSigner, provider, tokenContractWritter, minAttestorContractWritter } from './energy/claim-utils';
+import { EnergyUpdate } from './types/energy.types';
+import deployment from './contracts/contract-address.json';
 
 const EMA_CONTRACT_ADDRESS = deployment.EnergyMintAttestor;
 const ET_CONTRACT_ADDRESS = deployment.EnergyToken;
 
-const provider = new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL!);
-const wallet = new ethers.Wallet(process.env.WALLET_ADDRESS_R_PRIVATE_KEY!, provider);
-
-const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi.abi, wallet);
-const tokenContract = new ethers.Contract(ET_CONTRACT_ADDRESS, EnergyTokenAbi.abi, wallet);
-
-
-interface EnergyUpdate {
-	timestamp: string;        // ISO 8601 format, e.g. "2025-05-02T14:30:00Z"
-	consumption: number;      // power or energy value (e.g., kWh)
-	generation: number;       // power or energy value (e.g., kWh)
-	householdId: string;      // unique identifier for the household
-}
 
 const app = express();
-
-// resolveHouseholdIdToAddress('HH-0359')
-// 	.then(walletUser => {
-//     	console.log('Resolved address:', walletUser);
-// 	})
-// 	.catch(error => {
-//     	console.error('Failed to resolve household:', error);
-// 	});
 	
 // Redis client
 export const redisClient = createClient({
@@ -134,14 +111,16 @@ app.post('/energy', async (req: Request, res: Response) => {
 			}
 
 			const mintAmount = ethers.parseUnits(update.generation.toString(), 18);
-			const mintData = tokenContract.interface.encodeFunctionData("mint", [walletUser.wallet_address, mintAmount]);
+			const mintData = tokenContractWritter.interface.encodeFunctionData("mint", [walletUser.wallet_address, mintAmount]);
 			console.log(`[INFO] Minting data prepared for claimId=${claimId}, householdId=${update.householdId}, amount=${update.generation}, epoch=${epoch}`);
 			// console.log('Mint data: mintData:', mintData, 'mintAmount:', mintAmount);
 
-			const tx = await minAttestorContract.submitClaim(claimId, walletUser.wallet_address, mintAmount, mintData);
+			const tx = await minAttestorContractWritter.submitClaim(claimId, walletUser.wallet_address, mintAmount, mintData);
 			await tx.wait();
 			console.log(`[SUCCESS] Submitted energy claim: claimId=${claimId}, householdId=${update.householdId}, amount=${update.generation}, epoch=${epoch}, txHash=${tx.hash}`);
 
+			// ! we can use the resolved wallet address to send the claim to the matching engine or other services that require the Ethereum address instead of the household ID
+			// ! better so we don't have to resolve the household ID to an address again in the attestor
 			// const walletUser: WalletUser = await resolveHouseholdIdToAddress(update.householdId);
 			await redisClient.publish('production:claims', JSON.stringify({
 				claimId: claimId,
@@ -193,6 +172,7 @@ app.post('/energy', async (req: Request, res: Response) => {
 			timestamp: update.timestamp || new Date().toISOString()
 		});
 	} catch (err: any) {
+		relayerSigner.reset();
 		// Log the error and respond with a 500 status code and error message
 		// This catch block will handle any unexpected errors that occur during the processing of the request, such as issues with InfluxDB connectivity or data formatting errors
 		// By logging the error, we can diagnose issues in the server logs, and by responding with a 500 status code, we inform the client that something went wrong on the server side
@@ -302,12 +282,16 @@ async function startServer() {
 	startMintExecutionListener(provider, EMA_CONTRACT_ADDRESS)
 	startMintApproverListener(provider, EMA_CONTRACT_ADDRESS)
 	startTokenMintListener(provider, ET_CONTRACT_ADDRESS)
-	// runMatchingEngine().catch(err => {
-	// 	console.log('Fatal error in matching engine:', err);
-	// });
+	runMatchingEngine().catch(err => {
+		relayerSigner.reset();
+		console.log('Fatal error in matching engine:', err);
+	});
 }
 
 
 
-
-startServer().catch(console.error);
+startServer().catch(err => {
+	relayerSigner.reset();
+	console.error('Fatal error starting server:', err);
+	process.exit(1);
+});

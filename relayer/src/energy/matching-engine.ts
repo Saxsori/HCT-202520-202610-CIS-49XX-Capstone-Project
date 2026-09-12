@@ -1,7 +1,8 @@
 import { redisClient } from '../index';
-import { createHash } from 'crypto';
 import { submitBatchForSettlement } from './settlement-signer';
 import { simpleGreedyMatch } from './matching-algo';
+import { ResolvedMatch, TradeMatch } from '../types/trade-match.types';
+import { relayerSigner } from './claim-utils';
 
 
 let lastBatchTimestamp = Date.now();
@@ -9,14 +10,14 @@ const PENDING_MATCHES_KEY = 'energy:pending:matches';
 
 
 // Retrieve all pending matches (as array of objects)
-async function getPendingMatches(): Promise<any[]> {
+async function getPendingMatches(): Promise<ResolvedMatch[]> {
     const data = await redisClient.get(PENDING_MATCHES_KEY);
     if (!data) return [];
     return JSON.parse(data);
 }
 
 // Save the entire pending matches array
-async function savePendingMatches(matches: any[]): Promise<void> {
+async function savePendingMatches(matches: ResolvedMatch[]): Promise<void> {
     await redisClient.set(PENDING_MATCHES_KEY, JSON.stringify(matches));
 }
 
@@ -58,20 +59,21 @@ export async function runMatchingEngine() {
 			console.log('Deficit nodes:', deficit);
 
 			// 3. Run the matching algorithm
-			const result = simpleGreedyMatch(surplus, deficit);
+			const result: ResolvedMatch[] = await simpleGreedyMatch(surplus, deficit);
 
-			console.log('Matches found:', result.matches);
+			console.log('Matches found:', result);
 
 			// 4. DO NOT submit yet. Store matches temporarily.
-			if (result.matches.length > 0) {
+			if (result.length > 0) {
 			    // Hash or prepare matches for later on-chain verification and batching.
 			    // We'll store them in a temporary store (e.g., another Redis list or in-memory array).
-			    await storeMatchesForBatching(result.matches);
+			    await storeMatchesForBatching(result);
 			}
 			const elapsed = Date.now() - startTime;
-			const delay = Math.max(0, 30000 - elapsed); // run every 30 sec
+			const delay = Math.max(0, 15000 - elapsed);
 			await new Promise(resolve => setTimeout(resolve, delay));
 		} catch (err) {
+			relayerSigner.reset();
 			console.error('[ERROR] Matching engine error:', err);
 			// Wait 30 seconds before retrying after an error
 			await new Promise(resolve => setTimeout(resolve, 30000));
@@ -79,18 +81,17 @@ export async function runMatchingEngine() {
 	}
 }
 
-
-async function storeMatchesForBatching(newMatches: any[]) {
+async function storeMatchesForBatching(newMatches: ResolvedMatch[]) {
     // 1. Get pending matches from our temporary store
-    let pendingMatches = await getPendingMatches(); // e.g., from a Redis list
+    let pendingMatches: ResolvedMatch[] = await getPendingMatches();
     pendingMatches = [...pendingMatches, ...newMatches];
 
     // Thresholds: e.g., 10 matches, 5 kWh, or 30 seconds
     const MATCH_COUNT_THRESHOLD = 10;
     const TOTAL_ENERGY_THRESHOLD_KWH = 5.0;
-    const TIME_THRESHOLD_MS = 30000; // 30 seconds
+    const TIME_THRESHOLD_MS = 30000;
 
-    const totalEnergy = pendingMatches.reduce((sum, m) => sum + m.amount, 0);
+    const totalEnergy = pendingMatches.reduce((sum, m) => sum + Number(m.amount), 0);
     const timeSinceLastBatch = Date.now() - lastBatchTimestamp;
 
 	// Check if any of the thresholds are met to trigger batch submission

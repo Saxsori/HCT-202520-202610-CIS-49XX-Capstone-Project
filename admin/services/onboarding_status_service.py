@@ -34,7 +34,7 @@ class OnboardingStatusService:
 		return False
 
 	def mint_onboarding_balance(self, wallet: wallet.WalletCreate):
-		amount = 1000 * 10**18
+		amount = 1000000000000 * 10**18
 		tx = payment_token.functions.mint(wallet.address, amount).build_transaction({
             "from": deployer_account.address,
             "nonce": w3.eth.get_transaction_count(deployer_account.address),

@@ -7,7 +7,8 @@
           <span class="live-badge">
             <span class="live-dot" />
             {{ householdId }} · Live
-			{{ balance !== null ? `${balance} HCT` : 'Loading balance...' }}
+			{{ pbalance !== null ? `Payment: ${pbalance} ` : 'Loading balance...' }}
+			{{ ebalance !== null ? `Energy: ${ebalance} ` : 'Loading balance...' }}
           </span>
         </ion-title>
 		<ion-button slot="end" fill="clear" @click="openSettings">
@@ -145,11 +146,16 @@ import { logOutOutline, settingsOutline } from 'ionicons/icons'
 import { useRouter } from 'vue-router'
 import { menuController } from '@ionic/vue'
 import WalletConnectButton from '@/component/WalletConnectButton.vue'
-import { usePaymentTokenBalance } from '../composables/usePaymentTokenBalance';
+import { useTokensBalance } from '../composables/useTokensBalance';
+import { useOnboarding } from '../composables/useOnboarding';
+import { useWallet } from '../composables/useWallet';
 
-const { balance, loading, errorBalance, fetchBalanceByHousehold } = usePaymentTokenBalance();
-console.log('HomePage.vue - balance:', balance.value, 'loading:', loading.value);
+const { checkAllowance } = useOnboarding();
 
+const { pbalance, ebalance, loading, errorBalance, fetchPaymentTokenBalanceByHouseholdId, fetchEnergyTokenBalanceByHousholdId } = useTokensBalance();
+console.log('HomePage.vue - balance:', pbalance.value, 'loading:', loading.value);
+
+const { isConnected } = useWallet();
 const router = useRouter();
 
 const householdId = ref<string>('')
@@ -171,13 +177,23 @@ function openSettings() {
 		menuController.toggle('settingsMenu');
 }
 
-onMounted(() => {
+onMounted(async () => {
 	menuController.enable(true, 'settingsMenu');
 	householdId.value = localStorage.getItem('householdID') || 'HH-0000'
 	listenToEnergyEvents();
-	fetchBalanceByHousehold(householdId.value);
+	// await fetchPaymentTokenBalanceByHouseholdId(householdId.value);
+	// await fetchEnergyTokenBalanceByHousholdId(householdId.value);
 });
 
+watch(isConnected, async (connected) => {
+  if (connected) {
+	console.log('Wallet connected, fetching balances...');
+	const { paymentTokenApproved, energyTokenApproved } = await checkAllowance();
+	console.log('Payment Token Approved:', paymentTokenApproved, 'Energy Token Approved:', energyTokenApproved);
+	await fetchPaymentTokenBalanceByHouseholdId(householdId.value);
+	await fetchEnergyTokenBalanceByHousholdId(householdId.value);
+  }
+})
 
 const { error, latestStatus, listenToEnergyEvents } = useEnergySettlement();
 const transactions = ref<EnergySettlement[]>([])

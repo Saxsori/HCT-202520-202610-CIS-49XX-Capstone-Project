@@ -7,7 +7,7 @@ class DeploymentApplication:
     def __init__(self):
         self.docker = DockerManager()
  
-    def deploy(self, household_id, household_type, relayer_url=None, interval=10):
+    def deploy(self, household_id, household_type, relayer_url=None, interval=30):
         print(f"Deploying '{household_id}' ({household_type})...")
  
         self.docker.build_image()
@@ -108,7 +108,7 @@ def deploy_household_sim(
     household_id,
     household_type,
     relayer_url=None,
-    interval=10,
+    interval=30,
 ):
     app = DeploymentApplication()
     app.deploy(

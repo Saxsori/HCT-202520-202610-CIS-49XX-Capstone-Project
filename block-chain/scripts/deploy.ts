@@ -27,11 +27,12 @@ async function deployToken() {
 	return address;
 }
 
-async function deploySettlement() {
+async function deploySettlement(paymentTokenAddress: string, tokenAddress: string) {
 	console.log("🚀 Starting settlement deployment...");
+	const relayerAddress = process.env.WALLET_ADDRESS_R;
 
 	const EnergySettlement = await ethers.getContractFactory("EnergySettlement");
-	const energySettlement = await EnergySettlement.deploy();
+	const energySettlement = await EnergySettlement.deploy(relayerAddress, paymentTokenAddress, tokenAddress);
 
 	await energySettlement.waitForDeployment();
 
@@ -96,8 +97,8 @@ async function main() {
 	console.log("🚀 Starting deployment...");
 
 	const tokenAddress = await deployToken();
-	const settlementAddress = await deploySettlement();
 	const paymentTokenAddress = await deployPaymentToken();
+	const settlementAddress = await deploySettlement(paymentTokenAddress, tokenAddress);
 	const mintAttestorAddress = await deployMintAttestor(tokenAddress);
 
 	await changeOwnership(tokenAddress, mintAttestorAddress);

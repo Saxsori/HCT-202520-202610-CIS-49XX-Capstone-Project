@@ -2,95 +2,164 @@ import { simpleGreedyMatch, calculateClearingPrice,  PRICE_CONSTANTS} from '../e
 import { encodeTransfers } from '../energy/commitment-algo';
 import { ethers } from 'ethers';
 
+import { resolveHouseholdIdToAddress } from '../energy/claim-utils';
+
+jest.mock('../energy/claim-utils', () => ({
+	resolveHouseholdIdToAddress: jest.fn(),
+}));
+
+const mockResolve = resolveHouseholdIdToAddress as jest.MockedFunction<typeof resolveHouseholdIdToAddress>;
+
+beforeEach(() => {
+	mockResolve.mockReset();
+	mockResolve.mockImplementation(async (householdId: string) => {
+		const addresses: Record<string, string> = {
+			A: '0x1111111111111111111111111111111111111111',
+			B: '0x2222222222222222222222222222222222222222',
+			C: '0x3333333333333333333333333333333333333333',
+			D: '0x4444444444444444444444444444444444444444',
+		};
+		return { wallet_address: addresses[householdId] } as any;
+	});
+});
 
 // Tests for the simpleGreedyMatch function
 describe('simpleGreedyMatch', () => {
 
-	test('no nodes → no matches', () => {
-		expect(simpleGreedyMatch([], [])).toEqual([]);
+	test('no nodes → no matches', async () => {
+		expect(await simpleGreedyMatch([], [])).toEqual([]);
 	});
 
-	test('only surplus, no deficit → no matches', () => {
-		expect(simpleGreedyMatch([{ id: 'A', amount: 10 }], [])).toEqual([]);
+	test('only surplus, no deficit → no matches', async () => {
+		expect(await simpleGreedyMatch([{ id: 'A', amount: 10 }], [])).toEqual([]);
 	});
 
-	test('only deficit, no surplus → no matches', () => {
-		expect(simpleGreedyMatch([], [{ id: 'B', amount: 5 }])).toEqual([]);
+	test('only deficit, no surplus → no matches', async () => {
+		expect(await simpleGreedyMatch([], [{ id: 'B', amount: 5 }])).toEqual([]);
 	});
 
-	test('exact 1:1 match', () => {
-		const result = simpleGreedyMatch(
+	test('exact 1:1 match', async () => {
+		const result = await simpleGreedyMatch(
 			[{ id: 'A', amount: 10 }],
 			[{ id: 'B', amount: 10 }]
 		);
-		expect(result).toEqual([{ from: 'A', to: 'B', amount: 10, price: PRICE_CONSTANTS.BASE_PRICE_PER_KWH }]);
+		expect(result).toEqual([{
+			from: '0x1111111111111111111111111111111111111111',
+			to: '0x2222222222222222222222222222222222222222',
+			amount: BigInt(10000),
+			price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
+			fromHouseholdId: 'A',
+			toHouseholdId: 'B',
+		}]);
 	});
 
-	test('surplus larger than deficit → partial use of surplus', () => {
-		const result = simpleGreedyMatch(
+	test('surplus larger than deficit → partial use of surplus', async () => {
+		const result = await simpleGreedyMatch(
 			[{ id: 'A', amount: 15 }],
 			[{ id: 'B', amount: 5 }]
 		);
 		const expectedPrice = calculateClearingPrice(15, 5);
-		expect(result).toEqual([{ from: 'A', to: 'B', amount: 5, price: expectedPrice }]);
+		expect(result).toEqual([{
+			from: '0x1111111111111111111111111111111111111111',
+			to: '0x2222222222222222222222222222222222222222',
+			amount: BigInt(5000),
+			price: BigInt(Math.round(expectedPrice * 1e6)),
+			fromHouseholdId: 'A',
+			toHouseholdId: 'B',
+		}]);
 	});
 
-	test('deficit larger than surplus → partial fill of deficit', () => {
-		const result = simpleGreedyMatch(
+	test('deficit larger than surplus → partial fill of deficit', async () => {
+		const result = await simpleGreedyMatch(
 			[{ id: 'A', amount: 5 }],
 			[{ id: 'B', amount: 15 }]
 		);
 		const expectedPrice = calculateClearingPrice(5, 15);
-		expect(result).toEqual([{ from: 'A', to: 'B', amount: 5, price: expectedPrice }]);
+		expect(result).toEqual([{
+			from: '0x1111111111111111111111111111111111111111',
+			to: '0x2222222222222222222222222222222222222222',
+			amount: BigInt(5000),
+			price: BigInt(Math.round(expectedPrice * 1e6)),
+			fromHouseholdId: 'A',
+			toHouseholdId: 'B',
+		}]);
 	});
 
-	test('one surplus serves multiple deficits', () => {
-		const result = simpleGreedyMatch(
+	test('one surplus serves multiple deficits', async () => {
+		const result = await simpleGreedyMatch(
 			[{ id: 'A', amount: 10 }],
 			[{ id: 'B', amount: 3 }, { id: 'C', amount: 7 }]
 		);
 		expect(result).toEqual([
-			{ from: 'A', to: 'B', amount: 3, price: PRICE_CONSTANTS.BASE_PRICE_PER_KWH },
-			{ from: 'A', to: 'C', amount: 7, price: PRICE_CONSTANTS.BASE_PRICE_PER_KWH },
+			{
+				from: '0x1111111111111111111111111111111111111111',
+				to: '0x2222222222222222222222222222222222222222',
+				amount: BigInt(3000),
+				price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
+				fromHouseholdId: 'A',
+				toHouseholdId: 'B',
+			},
+			{
+				from: '0x1111111111111111111111111111111111111111',
+				to: '0x3333333333333333333333333333333333333333',
+				amount: BigInt(7000),
+				price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
+				fromHouseholdId: 'A',
+				toHouseholdId: 'C',
+			}
 		]);
 	});
 
-	test('multiple surpluses serve one deficit', () => {
-		const result = simpleGreedyMatch(
+	test('multiple surpluses serve one deficit', async () => {
+		const result = await simpleGreedyMatch(
 			[{ id: 'A', amount: 4 }, { id: 'B', amount: 6 }],
 			[{ id: 'C', amount: 10 }]
 		);
 		expect(result).toEqual([
-			{ from: 'A', to: 'C', amount: 4, price: PRICE_CONSTANTS.BASE_PRICE_PER_KWH },
-			{ from: 'B', to: 'C', amount: 6, price: PRICE_CONSTANTS.BASE_PRICE_PER_KWH },
+			{
+				from: '0x1111111111111111111111111111111111111111',
+				to: '0x3333333333333333333333333333333333333333',
+				amount: BigInt(4000),
+				price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
+				fromHouseholdId: 'A',
+				toHouseholdId: 'C',
+			},
+			{
+				from: '0x2222222222222222222222222222222222222222',
+				to: '0x3333333333333333333333333333333333333333',
+				amount: BigInt(6000),
+				price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
+				fromHouseholdId: 'B',
+				toHouseholdId: 'C',
+			},
 		]);
 	});
 
-	test('total amounts match correctly across multiple nodes', () => {
-		const result = simpleGreedyMatch(
+	test('total amounts match correctly across multiple nodes', async () => {
+		const result = await simpleGreedyMatch(
 			[{ id: 'A', amount: 6 }, { id: 'B', amount: 4 }],
 			[{ id: 'C', amount: 3 }, { id: 'D', amount: 7 }]
 		);
 		// min(total surplus, total deficit)
-		const totalTraded = result.reduce((sum, m) => sum + m.amount, 0);
-		expect(totalTraded).toBe(10); 
+		const totalTraded = result.reduce((sum, m) => sum + m.amount, BigInt(0))
+		expect(totalTraded).toBe(BigInt(10000)); // 6 + 4 = 10, 3 + 7 = 10, so total traded should be 10 kWh
 	});
 
-	test('does not mutate input arrays', () => {
+	test('does not mutate input arrays', async () => {
 		const surplus = [{ id: 'A', amount: 10 }];
 		const deficit = [{ id: 'B', amount: 5 }];
-		simpleGreedyMatch(surplus, deficit);
+		await simpleGreedyMatch(surplus, deficit);
 
 		expect(surplus[0].amount).toEqual(10);
 		expect(deficit[0].amount).toEqual(5);
 	});
 
-	test('every match in a round shares the same clearing price', () => {
+	test('every match in a round shares the same clearing price', async () => {
 		// means that the price is calculated once per round, not per individual match
 		// This is important for fairness and consistency in the market, ensuring that all trades in a given matching round are executed at the same price.
 		// The clearing price is determined by the overall supply and demand in the market, 
 		// and it should be applied uniformly to all trades that occur in that round or batch of matches.
-		const result = simpleGreedyMatch(
+		const result = await simpleGreedyMatch(
 			[{ id: 'A', amount: 10 }, { id: 'B', amount: 5 }],
 			[{ id: 'C', amount: 8 }, { id: 'D', amount: 7 }]
 		);
@@ -106,8 +175,18 @@ describe('simpleGreedyMatch', () => {
 describe('encodeTransfers hash determinism', () => {
 
 	const sampleTransfers = [
-		{ from: 'prosumer_1', to: 'consumer_1', amount: BigInt(5) },
-		{ from: 'prosumer_2', to: 'consumer_2', amount: BigInt(3) },
+		{ 
+			from: '0x1111111111111111111111111111111111111111',
+			to: '0x3333333333333333333333333333333333333333',
+			amount: BigInt(5),
+			price: BigInt(10) 
+		},
+		{ 
+			from: '0x2222222222222222222222222222222222222222',
+			to: '0x4444444444444444444444444444444444444444',
+			amount: BigInt(3),
+			price: BigInt(12) 
+		},
 	];
 
 	test('same input always produces same hash', () => {
@@ -117,7 +196,7 @@ describe('encodeTransfers hash determinism', () => {
 	});
 
 	test('different amounts produce different hashes', () => {
-		const modified = [{ from: 'prosumer_1', to: 'consumer_1', amount: BigInt(99) }];
+		const modified = [{ from: '0x1111111111111111111111111111111111111111', to: '0x3333333333333333333333333333333333333333', amount: BigInt(99), price: BigInt(10) }];
 		const hashA = ethers.keccak256(encodeTransfers(sampleTransfers));
 		const hashB = ethers.keccak256(encodeTransfers(modified));
 		expect(hashA).not.toBe(hashB);

@@ -32,7 +32,7 @@ def register(user: schemas.UserCreate, service: UserService = Depends(get_user_s
         raise HTTPException(status_code=400, detail=str(e))
  
     # TODO: in production, deliver hid/pin securely (email) instead of logging
-    logger.info(f"New user registered: {user.firstName} {user.lastName}, Household ID: {hid}, PIN: {pin}")
+    logger.info(f"New user registered: {user.first_name} {user.last_name}, Household ID: {hid}, PIN: {pin}")
     return saved
  
  

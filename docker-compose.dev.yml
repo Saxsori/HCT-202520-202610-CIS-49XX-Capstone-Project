@@ -119,9 +119,8 @@ services:
     build: 
       context: ./admin
       dockerfile: dev.dockerfile
-    environment:
-      - ADMIN_USERNAME=admin
-      - ADMIN_PASSWORD=SecurePass123
+    env_file:
+      - .env
     ports:
       - "8000:8000"
     volumes:
@@ -141,6 +140,18 @@ services:
     networks:
       - relayer-simulator-network
     restart: always
+
+  sqlite-web:
+    image: coleifer/sqlite-web
+    ports:
+      - "8080:8080"
+    volumes:
+      - sqlite_data:/data
+    environment:
+      - SQLITE_DATABASE=/data/households.db
+    restart: always
+    depends_on:
+      - admin-dash
 
 
 networks:

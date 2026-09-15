@@ -1,2 +1,82 @@
 /* For information on how to create your own theme, please refer to:
 http://ionicframework.com/docs/theming/ */
+
+:root {
+  /* Primary */
+  --ion-color-primary: #497d00;
+  --ion-color-primary-rgb: 73, 125, 0;
+  --ion-color-primary-contrast: #f7fee7;
+  --ion-color-primary-contrast-rgb: 247, 254, 231;
+  --ion-color-primary-shade: #406e00;
+  --ion-color-primary-tint: #5b8a1a;
+
+  /* Secondary */
+  --ion-color-secondary: #f4f4f5;
+  --ion-color-secondary-rgb: 244, 244, 245;
+  --ion-color-secondary-contrast: #18181b;
+  --ion-color-secondary-contrast-rgb: 24, 24, 27;
+  --ion-color-secondary-shade: #d7d7d8;
+  --ion-color-secondary-tint: #f5f5f6;
+
+  /* Danger */
+  --ion-color-danger: #e7000b;
+  --ion-color-danger-rgb: 231, 0, 11;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #cb000a;
+  --ion-color-danger-tint: #e91a23;
+
+  /* Base app colors */
+  --ion-background-color: #ffffff;
+  --ion-background-color-rgb: 255, 255, 255;
+  --ion-text-color: #0a0a0a;
+  --ion-text-color-rgb: 10, 10, 10;
+  --ion-border-color: #e5e5e5;
+
+  /* Component backgrounds */
+  --ion-card-background: #ffffff;
+  --ion-item-background: #ffffff;
+  --ion-toolbar-background: #ffffff;
+
+  /* Your custom radius base */
+  --ion-radius: 10px;
+
+  --shadow-md: 0 1px 3px 0px rgb(0 0 0 / 0.10), 0 2px 4px -1px rgb(0 0 0 / 0.10);
+}
+
+.dark {
+  --ion-color-primary: #3c6300;
+  --ion-color-primary-rgb: 60, 99, 0;
+  --ion-color-primary-contrast: #f7fee7;
+  --ion-color-primary-contrast-rgb: 247, 254, 231;
+  --ion-color-primary-shade: #355700;
+  --ion-color-primary-tint: #4f7319;
+
+  --ion-background-color: #0a0a0a;
+  --ion-background-color-rgb: 10, 10, 10;
+  --ion-text-color: #fafafa;
+  --ion-text-color-rgb: 250, 250, 250;
+  --ion-border-color: #ffffff1a;
+
+  --ion-card-background: #171717;
+  --ion-item-background: #171717;
+  --ion-toolbar-background: #171717;
+}
+
+ion-button {
+  --border-radius: var(--ion-radius);
+}
+ion-card {
+  --border-radius: calc(var(--ion-radius) * 1.4);
+}
+ion-item {
+  --border-radius: calc(var(--ion-radius) * 0.8);
+}
+ion-input,
+ion-textarea {
+  --border-radius: calc(var(--ion-radius) * 0.6);
+}
+
+ion-card {
+  box-shadow: var(--shadow-md);
+}

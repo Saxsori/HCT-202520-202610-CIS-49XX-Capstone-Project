@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-import { IonHeader, IonToolbar, IonTitle, IonContent, IonPage } from '@ionic/vue';
+import { IonHeader, IonToolbar, IonTitle, IonContent, IonPage, IonButton } from '@ionic/vue';
 import { useAuth } from '@/composables/useAuth';
 import { useRouter } from 'vue-router';
 

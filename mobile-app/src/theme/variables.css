@@ -3,12 +3,13 @@ http://ionicframework.com/docs/theming/ */
 
 :root {
   /* Primary */
-  --ion-color-primary: #497d00;
+  --ion-color-primary: #4a7d1a;
   --ion-color-primary-rgb: 73, 125, 0;
   --ion-color-primary-contrast: #f7fee7;
   --ion-color-primary-contrast-rgb: 247, 254, 231;
   --ion-color-primary-shade: #406e00;
   --ion-color-primary-tint: #5b8a1a;
+  --ion-color-primary-muted: #5a7a2e;
 
   /* Secondary */
   --ion-color-secondary: #f4f4f5;
@@ -27,31 +28,38 @@ http://ionicframework.com/docs/theming/ */
   --ion-color-danger-tint: #e91a23;
 
   /* Base app colors */
-  --ion-background-color: #f5f5f5;
-  --ion-background-color-rgb: 255, 255, 255;
-  --ion-text-color: #0a0a0a;
-  --ion-text-color-rgb: 10, 10, 10;
+  --ion-background-color: #f7f7f5;
+  --ion-background-color-rgb: 247, 247, 245;
+  --ion-text-color: #23241f;
+  --ion-text-color-rgb: 35, 36, 31;
   --ion-border-color: #e5e5e5;
 
   /* Component backgrounds */
   --ion-card-background: #fafafa;
   --ion-item-background: #ffffff;
-  --ion-toolbar-background: #ffffff;
+  --ion-toolbar-background: #fbfbf9;
 
   /* Custom radius base */
   --ion-radius: 10px;
+  
+  /* Border — soft, not harsh gray */
+  --ion-border-color: #e8e8e3;
 
   --shadow-md: 0 1px 3px 0px rgb(0 0 0 / 0.10), 0 2px 4px -1px rgb(0 0 0 / 0.10);
   
-  --ion-color-medium: #737373;
-  --ion-color-medium-rgb: 115, 115, 115;
+  /* Medium color for text and secondary elements */
+  --ion-color-medium: #6b6d63;
+  --ion-color-medium-rgb: 107, 109, 99;
   
+  /* Warning color for alerts and badges */
   --ion-color-warning: #f59e0b;
   --ion-color-warning-rgb: 245, 158, 11;
   --ion-color-warning-contrast: #1a1400;
   --ion-color-warning-contrast-rgb: 26, 20, 0;
   --ion-color-warning-shade: #d88c09;
   --ion-color-warning-tint: #f6a723;
+
+   --chart-1: #7fb238;
 }
 
 .dark {
@@ -101,4 +109,10 @@ ion-card {
 	--background: var(--ion-card-background);
 	border: 1px solid var(--ion-border-color);
 	box-shadow: var(--shadow-md);
+}
+
+.pos-number,
+.kwh-value,
+.analytics-big.text-primary {
+  color: var(--ion-color-primary-muted);
 }

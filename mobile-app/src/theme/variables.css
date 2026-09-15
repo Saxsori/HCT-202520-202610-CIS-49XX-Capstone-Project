@@ -38,10 +38,13 @@ http://ionicframework.com/docs/theming/ */
   --ion-item-background: #ffffff;
   --ion-toolbar-background: #ffffff;
 
-  /* Your custom radius base */
+  /* Custom radius base */
   --ion-radius: 10px;
 
   --shadow-md: 0 1px 3px 0px rgb(0 0 0 / 0.10), 0 2px 4px -1px rgb(0 0 0 / 0.10);
+  
+  --ion-color-medium: #737373;
+  --ion-color-medium-rgb: 115, 115, 115;
 }
 
 .dark {
@@ -61,6 +64,9 @@ http://ionicframework.com/docs/theming/ */
   --ion-card-background: #171717;
   --ion-item-background: #171717;
   --ion-toolbar-background: #171717;
+  
+  --ion-color-medium: #a1a1a1;
+  --ion-color-medium-rgb: 161, 161, 161;
 }
 
 ion-button {

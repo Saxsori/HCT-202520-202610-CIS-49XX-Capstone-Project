@@ -76,6 +76,7 @@ const submit = async () => {
 	errorMessage.value = '';
 
 	try {
+		// TODO: Replace 'device-id-placeholder' with actual device ID (e.g., from Capacitor Device plugin) if needed for your authentication flow
 		await login(householdId.value, password.value, 'device-id-placeholder'); // Replace with actual device ID if needed
 		router.push('/home');
 	} catch (error) {

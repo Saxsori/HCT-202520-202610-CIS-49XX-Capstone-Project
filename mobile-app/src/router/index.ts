@@ -15,15 +15,15 @@ const routes: Array<RouteRecordRaw> = [
 		redirect: '/home',
 	},
 	{
+		path: '/login',
+		name: 'Login',
+		component: LoginPage,
+		meta: { requiresAuth: false },
+	},
+	{
 		path: '/',
 		component: TabsPage,
 		children: [
-			{
-				path: 'login',
-				name: 'Login',
-				component: LoginPage,
-				meta: { requiresAuth: false },
-			},
 			{
 				path: '',
 				redirect: '/home',

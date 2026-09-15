@@ -1,12 +1,12 @@
 <template>
   <ion-page>
-	<MainHeader/>
+	<main-header header-title="Energy Dashboard" />
 
     <ion-content class="ion-padding">
-    	<LiveProductionCard />
-		<StatsGrid />
-		<EnergyChart />
-		<TransferAnalyticsCard />
+    	<live-production-card />
+		<stats-grid />
+		<energy-chart />
+		<transfer-analytics-card />
 	</ion-content>
   </ion-page>
 </template>
@@ -23,14 +23,6 @@ import TransferAnalyticsCard from '@/components/dashboard/TransferAnalyticsCard.
 
 const { user } = useAuth();
 const householdId = ref(user?.value?.household_id || '');
-
-
-
-
 </script>
 
 
-<style scoped>
-
-
-</style>

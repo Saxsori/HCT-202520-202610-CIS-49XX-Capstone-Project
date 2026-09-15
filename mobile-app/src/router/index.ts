@@ -45,6 +45,10 @@ const routes: Array<RouteRecordRaw> = [
 				path: 'ranking',
 				component: RankingPage,
 			},
+			{
+				path: '/forecast',
+				component: EnergyForcast,
+			}
 		],
 	},
 ];

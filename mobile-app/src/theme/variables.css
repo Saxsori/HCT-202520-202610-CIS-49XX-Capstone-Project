@@ -27,14 +27,14 @@ http://ionicframework.com/docs/theming/ */
   --ion-color-danger-tint: #e91a23;
 
   /* Base app colors */
-  --ion-background-color: #ffffff;
+  --ion-background-color: #f5f5f5;
   --ion-background-color-rgb: 255, 255, 255;
   --ion-text-color: #0a0a0a;
   --ion-text-color-rgb: 10, 10, 10;
   --ion-border-color: #e5e5e5;
 
   /* Component backgrounds */
-  --ion-card-background: #ffffff;
+  --ion-card-background: #fafafa;
   --ion-item-background: #ffffff;
   --ion-toolbar-background: #ffffff;
 
@@ -45,6 +45,13 @@ http://ionicframework.com/docs/theming/ */
   
   --ion-color-medium: #737373;
   --ion-color-medium-rgb: 115, 115, 115;
+  
+  --ion-color-warning: #f59e0b;
+  --ion-color-warning-rgb: 245, 158, 11;
+  --ion-color-warning-contrast: #1a1400;
+  --ion-color-warning-contrast-rgb: 26, 20, 0;
+  --ion-color-warning-shade: #d88c09;
+  --ion-color-warning-tint: #f6a723;
 }
 
 .dark {
@@ -67,6 +74,13 @@ http://ionicframework.com/docs/theming/ */
   
   --ion-color-medium: #a1a1a1;
   --ion-color-medium-rgb: 161, 161, 161;
+  
+  --ion-color-warning: #f59e0b;
+  --ion-color-warning-rgb: 245, 158, 11;
+  --ion-color-warning-contrast: #1a1400;
+  --ion-color-warning-contrast-rgb: 26, 20, 0;
+  --ion-color-warning-shade: #d88c09;
+  --ion-color-warning-tint: #f6a723;
 }
 
 ion-button {
@@ -84,5 +98,7 @@ ion-textarea {
 }
 
 ion-card {
-  box-shadow: var(--shadow-md);
+	--background: var(--ion-card-background);
+	border: 1px solid var(--ion-border-color);
+	box-shadow: var(--shadow-md);
 }

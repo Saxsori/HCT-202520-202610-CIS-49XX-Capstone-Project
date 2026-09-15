@@ -2,7 +2,7 @@
   <ion-header :translucent="false">
     <ion-toolbar>
       <ion-title class="header-title">
-        <span class="title-text">Energy Dashboard</span>
+        <span class="title-text">{{ props.headerTitle }}</span>
         <span class="live-badge">
           <span class="live-dot"/>
           {{ user?.household_id }} · Live
@@ -24,6 +24,9 @@ import { logOutOutline } from 'ionicons/icons';
 const { user, logout } = useAuth();
 const router = useRouter();
 
+const props = defineProps<{
+	headerTitle?: string;
+}>();
 
 async function onLogout() {
 	await logout();
@@ -32,7 +35,7 @@ async function onLogout() {
 </script>
 
 <style scoped>
-.header-title { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 0; }
+.header-title { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 0; margin-left: 10px; }
 .title-text   { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
 .live-badge   { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ion-color-medium); text-transform: uppercase; letter-spacing: 0.5px; }
 .live-dot     { width: 6px; height: 6px; border-radius: 50%; background: var(--ion-color-primary); box-shadow: 0 0 6px var(--ion-color-primary); animation: pulse 2s ease-in-out infinite; }

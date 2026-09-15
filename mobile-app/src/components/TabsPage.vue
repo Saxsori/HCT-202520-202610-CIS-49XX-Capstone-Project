@@ -8,11 +8,6 @@
 					<ion-label>Home</ion-label>
 				</ion-tab-button>
 
-				<ion-tab-button tab="energy" href="/energy">
-					<ion-icon :icon="bulb" />
-					<ion-label>Energy Dashboard</ion-label>
-				</ion-tab-button>
-
 				<ion-tab-button tab="forecast" href="/forecast">
 					<ion-icon :icon="analytics" />
 					<ion-label>Energy Forecast</ion-label>

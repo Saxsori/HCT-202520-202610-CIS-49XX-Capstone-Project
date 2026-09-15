@@ -34,10 +34,6 @@ const routes: Array<RouteRecordRaw> = [
 				component: HomePage,
 			},
 			{
-				path: 'energy',
-				component: EnergyForcast,
-			},
-			{
 				path: 'ai',
 				component: AIRecommendations,
 			},
@@ -46,7 +42,7 @@ const routes: Array<RouteRecordRaw> = [
 				component: RankingPage,
 			},
 			{
-				path: '/forecast',
+				path: 'forecast',
 				component: EnergyForcast,
 			}
 		],

@@ -5,36 +5,54 @@
 				<ion-title>Login</ion-title>
 			</ion-toolbar>
 		</ion-header>
-		<ion-content>
-			<div> Login content</div>
-			<ion-item>
-				<ion-input
-					v-model="householdId"
-					placeholder="Household Id"
-					type="text"
-					label="Household Id"
-					label-placement="floating"
-					autocomplete="email"
-				/>
-			</ion-item>
-			<ion-item>
-				<ion-input
-					v-model="password"
-					placeholder="Password"
-					type="password"
-					label="Password"
-					label-placement="floating"
-					autocomplete="current-password"
-				/>
-			</ion-item>
 
-			<p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
+		<ion-content class="ion-padding" :fullscreen="true">
+			<div class="flex min-h-full flex-col justify-center gap-6 px-2">
+				<div class="flex flex-col gap-1 text-center">
+					<h1 class="text-2xl font-semibold">Welcome back</h1>
+					<p class="text-sm" style="color: var(--ion-color-medium)">
+						Sign in with your household credentials
+					</p>
+				</div>
 
-			<ion-button expand="block" :disabled="loading" @click="submit">
-				{{ loading ? 'Logging in...' : 'Log in' }}
-			</ion-button>
+				<form @submit.prevent="submit" class="flex flex-col gap-4">
+					<ion-item fill="outline" shape="round">
+						<ion-input
+							v-model="householdId"
+							type="text"
+							placeholder="Household Id"
+							label="Household Id"
+							label-placement="floating"
+							autocomplete="username"
+							inputmode="text"
+							enterkeyhint="next"
+							required
+						/>
+					</ion-item>
 
-			
+					<ion-item fill="outline" shape="round">
+						<ion-input
+							v-model="password"
+							placeholder="Password"
+							type="password"
+							label="Password"
+							label-placement="floating"
+							autocomplete="current-password"
+							enterkeyhint="go"
+							required
+						/>
+					</ion-item>
+
+					<p v-if="errorMessage" class="text-sm" style="color: var(--ion-color-danger)">
+						{{ errorMessage }}
+					</p>
+
+					<ion-button expand="block" shape="round" type="submit" :disabled="loading">
+						<ion-spinner v-if="loading" name="crescent" class="mr-2" />
+						{{ loading ? 'Logging in...' : 'Log in' }}
+					</ion-button>
+				</form>
+			</div>
 		</ion-content>
 	</ion-page>
 </template>
@@ -42,7 +60,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { IonHeader, IonToolbar, IonTitle, IonContent, IonPage, IonInput, IonItem, IonButton } from '@ionic/vue';
+import { IonHeader, IonToolbar, IonTitle, IonContent, IonPage, IonInput, IonItem, IonButton, IonSpinner } from '@ionic/vue';
 import { useAuth } from '@/composables/useAuth';
 
 const { login } = useAuth();

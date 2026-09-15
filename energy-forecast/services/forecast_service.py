@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 import torch
 
+from cache.redis_cache import get_json, set_json
+
 from core.model import pipeline
 from influxdb.client import InfluxDBService
 from config import (
@@ -9,6 +11,9 @@ from config import (
     FORECAST_HOURS,
     MIN_HISTORY_HOURS,
     LOCAL_TIMEZONE,
+    REDIS_FORECAST_TTL,
+    REDIS_ACCURACY_TTL,
+    REDIS_ENABLED,
 )
 
 influx = InfluxDBService()
@@ -28,7 +33,7 @@ class NotEnoughHistoryError(Exception):
 
         super().__init__(
             f"Not enough data: {format_time(collected)} / "
-            f"{format_time(required)} required."
+            f"{format_time(required)} required "
         )
 
 
@@ -92,7 +97,17 @@ def _forecast(data, column, hours, start_time=None):
     })
 
 
-def get_forecast(household_id):
+def get_forecast(household_id, use_cache: bool = None):
+    if use_cache is None:
+        use_cache = REDIS_ENABLED
+
+    if use_cache:
+        cached = get_json("forecast", household_id, "latest")
+        if cached is not None:
+            df = pd.DataFrame(cached)
+            df["time"] = pd.to_datetime(df["time"])
+            return df
+
     data = _prepare_data(
         influx.get_recent_energy(
             household_id,
@@ -101,9 +116,7 @@ def get_forecast(household_id):
     )
 
     if len(data) < 2:
-        raise ValueError(
-            f"No data yet for household '{household_id}'."
-        )
+        raise NotEnoughHistoryError(len(data), MIN_HISTORY_HOURS)
 
     span_hours = (
         data["ds"].iloc[-1] - data["ds"].iloc[0]
@@ -154,7 +167,18 @@ def get_forecast(household_id):
         "Consumer",
     )
 
-    return result.round(2)
+    result = result.round(2)
+
+    if use_cache:
+        set_json(
+            "forecast",
+            household_id,
+            "latest",
+            result.to_dict(orient="records"),
+            REDIS_FORECAST_TTL,
+        )
+
+    return result
 
 
 def display_forecast(household_id):
@@ -228,7 +252,15 @@ def display_forecast(household_id):
     print("=" * 70)
 
 
-def calculate_ai_accuracy(household_id):
+def calculate_ai_accuracy(household_id, use_cache: bool = None):
+    if use_cache is None:
+        use_cache = REDIS_ENABLED
+
+    if use_cache:
+        cached = get_json("accuracy", household_id, "latest")
+        if cached is not None and "value" in cached:
+            return cached["value"]
+
     data = _prepare_data(
         influx.get_recent_energy(
             household_id,
@@ -280,7 +312,22 @@ def calculate_ai_accuracy(household_id):
 
             accuracies.append(np.clip((1 - smape) * 100, 0, 100))
 
-    return round(float(np.mean(accuracies)), 1) if accuracies else None
+    result = (
+        round(float(np.mean(accuracies)), 1)
+        if accuracies
+        else None
+    )
+
+    if use_cache:
+        set_json(
+            "accuracy",
+            household_id,
+            "latest",
+            {"value": result},
+            REDIS_ACCURACY_TTL,
+        )
+
+    return result
 
 
 if __name__ == "__main__":

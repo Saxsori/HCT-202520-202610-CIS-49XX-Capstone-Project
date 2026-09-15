@@ -140,6 +140,12 @@ services:
       - redis-data:/data
     networks:
       - relayer-simulator-network
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     restart: always
 
   energy-forecast:
@@ -151,14 +157,21 @@ services:
     networks:
       - relayer-network
       - dapp-network
+      - relayer-simulator-network
     depends_on:
       influxdb:
         condition: service_healthy
+      redis:
+        condition: service_started
     environment:
       - INFLUXDB_URL=http://influxdb:8086
       - INFLUXDB_TOKEN=mytoken123
       - INFLUXDB_ORG=myorg
       - INFLUXDB_BUCKET=mybucket
+      - REDIS_URL=redis://redis:6379/0
+      - PYTHONPATH=/app                  
+    volumes:
+    - ./energy-forecast:/app   
     restart: always
 
 

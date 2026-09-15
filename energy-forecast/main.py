@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from services.forecast_service import display_forecast
-
-from routers import forecast_api 
+from cache.redis_cache import ping
+from routers import forecast_api
 
 app = FastAPI(title="Energy Forecast Service")
 
@@ -16,6 +16,14 @@ app.add_middleware(
 )
 
 app.include_router(forecast_api.router)
+
+
+@app.on_event("startup")
+def _startup():
+    if ping():
+        print("✅ Redis cache connected")
+    else:
+        print("⚠️  Redis unavailable — running without cache")
 
 
 @app.get("/")

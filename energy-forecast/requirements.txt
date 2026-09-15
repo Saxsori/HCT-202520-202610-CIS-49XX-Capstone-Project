@@ -5,3 +5,4 @@ numpy
 influxdb-client
 torch==2.6.0
 chronos-forecasting==2.3.1
+redis

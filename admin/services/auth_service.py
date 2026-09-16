@@ -2,8 +2,7 @@ from typing import Optional
 import data.models as models
 from data.repositories.user_repository import UserRepository
 from data.repositories.admin_repository import AdminRepository
-from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from core.security import decode_access_token, verify_password, create_access_token, generate_refresh_token, hash_refresh_token
@@ -39,15 +38,26 @@ class AuthService:
 
 	def login_admin(self, username: str, password: str) -> Optional[models.Admin]:
 		admin = self.admin_repo.get_by_username(username)
-		ph = PasswordHasher()
+		if not admin:
+			raise HTTPException(
+				status_code=status.HTTP_401_UNAUTHORIZED,
+				detail="Invalid username or password",
+			)
 		try:
-			ph.verify(admin.hashed_password, password)
-			print("Verification Success: Password is correct!")
-		except VerifyMismatchError:
-			print("Verification Failed: Invalid password.")
-			return None
-		return admin
-	
+			password_valid = bcrypt.checkpw(password.encode('utf-8'), admin.hashed_password.encode('utf-8'))
+		except ValueError:
+				logger.error("Invalid bcrypt hash for admin: %s" , username)
+				raise HTTPException(
+					status_code=status.HTTP_401_UNAUTHORIZED,
+					detail="Invalid password hash",
+				)
+		if not password_valid:
+			raise HTTPException(
+				status_code=status.HTTP_401_UNAUTHORIZED,
+				detail="Invalid password",
+			)
+		return admin 
+
 	def refresh_access_token(self, refresh_token: str) -> schemas.TokenPair:
 		token_hash = hash_refresh_token(refresh_token)
 		refresh_token_record = self.user_repo.get_by_hashed_refresh_token(token_hash)

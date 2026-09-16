@@ -15,9 +15,9 @@ class UserService:
         self.repo = repo
  
     def register(self, data: schemas.UserCreate, vulnerability_flags: Optional[List[str]] = None) -> Tuple[models.User, str, str]:
-        if self.repo.get_by_email(data.Email):
+        if self.repo.get_by_email(data.email):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
-        # if self.repo.get_by_location(data.HouseholdLocation):
+        # if self.repo.get_by_location(data.householdLocation):
         #     raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Household location already registered")
 
         hid, pin = self._generate_credentials()
@@ -31,9 +31,9 @@ class UserService:
             hashed_password=hash_password(pin),
             first_name=data.firstName,
             last_name=data.lastName,
-            email=data.Email,
+            email=data.email,
             household_type=data.householdType,
-            household_location=data.HouseholdLocation,
+            household_location=data.householdLocation,
             vulnerability_flag=flags,
 			created_at=datetime.utcnow(),
 			is_active=True,

@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 def get_user_service(db: Session = Depends(get_db)) -> UserService:
     return UserService(UserRepository(db))
  
+
  
 @router.get("/register-page", response_class=HTMLResponse)
 def register_form(request: Request):
@@ -46,11 +47,17 @@ def get_user(user_id: int, service: UserService = Depends(get_user_service)):
         "id": user.id,
         "firstName": user.firstName,
         "lastName": user.lastName,
-        "email": user.Email,
+        "email": user.email,
         "householdType": user.householdType,
-        "householdLocation": user.HouseholdLocation
+        "householdLocation": user.householdLocation
     }
+
+
+@router.get("/register-form", response_class=HTMLResponse)
+def register_form(request: Request):
+    return templates.TemplateResponse("register.html", {"request": request})
  
+
  
 @router.post("/register-form")
 async def register_form_submit(
@@ -66,9 +73,10 @@ async def register_form_submit(
     user_data = schemas.UserCreate(
         firstName=firstName,
         lastName=lastName,
-        Email=email,
-        HouseholdLocation=HouseholdLocation,
+        email=email,
+        householdLocation=HouseholdLocation,
         householdType=householdType,
+        vulnerabilityFlag=vulnerabilityFlag
     )
  
     try:

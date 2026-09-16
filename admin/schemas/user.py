@@ -3,14 +3,15 @@ from typing import Optional
 from enum import IntEnum
 from uuid import UUID
 from datetime import datetime
-
+from typing import List
+from typing import Union
 
 class UserCreate(BaseModel):
     firstName: str
     lastName: str
     email: EmailStr
     householdLocation: str
-    vulnerabilityFlag: Optional[str] = None
+    vulnerabilityFlag: Optional[List[str]] = None
     householdType: str
 
 
@@ -23,7 +24,7 @@ class UserOut(BaseModel):
     email: str
     household_type: str
     household_location: str
-    vulnerability_flag: Optional[str] = None
+    vulnerability_flag: Optional[Union[str, List[str]]] = None 
     created_at: datetime
     is_active: bool
 

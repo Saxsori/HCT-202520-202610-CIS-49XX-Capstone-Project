@@ -38,25 +38,12 @@ class AuthService:
 
 	def login_admin(self, username: str, password: str) -> Optional[models.Admin]:
 		admin = self.admin_repo.get_by_username(username)
-		if not admin:
+		if not admin or not verify_password(password, admin.hashed_password):
 			raise HTTPException(
 				status_code=status.HTTP_401_UNAUTHORIZED,
 				detail="Invalid username or password",
 			)
-		try:
-			password_valid = bcrypt.checkpw(password.encode('utf-8'), admin.hashed_password.encode('utf-8'))
-		except ValueError:
-				logger.error("Invalid bcrypt hash for admin: %s" , username)
-				raise HTTPException(
-					status_code=status.HTTP_401_UNAUTHORIZED,
-					detail="Invalid password hash",
-				)
-		if not password_valid:
-			raise HTTPException(
-				status_code=status.HTTP_401_UNAUTHORIZED,
-				detail="Invalid password",
-			)
-		return admin 
+		return admin
 
 	def refresh_access_token(self, refresh_token: str) -> schemas.TokenPair:
 		token_hash = hash_refresh_token(refresh_token)

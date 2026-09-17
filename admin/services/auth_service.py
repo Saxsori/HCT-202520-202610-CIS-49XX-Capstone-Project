@@ -2,7 +2,6 @@ from typing import Optional
 import data.models as models
 from data.repositories.user_repository import UserRepository
 from data.repositories.admin_repository import AdminRepository
-import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from core.security import decode_access_token, verify_password, create_access_token, generate_refresh_token, hash_refresh_token

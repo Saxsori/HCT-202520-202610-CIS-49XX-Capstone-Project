@@ -147,7 +147,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { IonPage, IonContent } from '@ionic/vue';
 import { getForecast, getAccuracy } from '@/services/forcastApi';
 
@@ -156,15 +156,26 @@ const error    = ref('');
 const hours    = ref<any[]>([]);
 const accuracy = ref<number | null>(null);
 
-onMounted(async () => {
+let hourlyTimer: ReturnType<typeof setTimeout>  | null = null;
+let safetyTimer: ReturnType<typeof setInterval> | null = null;
+
+/* ── Data loading ───────────────────────────────────────────── */
+
+async function loadForecast(isInitial = false) {
   const householdId = localStorage.getItem('householdID') || 'HH-0000';
 
+  // Only show the full-card loader on the very first load.
+  // Subsequent refreshes update silently in place.
+  if (isInitial) loading.value = true;
+  error.value = '';
+
   try {
-    hours.value = await getForecast(householdId);
+    const data = await getForecast(householdId);
+    hours.value = Array.isArray(data) ? data : [];
   } catch (e: any) {
-    error.value = e.message;
+    error.value = e.message ?? 'Failed to load forecast';
   } finally {
-    loading.value = false;
+    if (isInitial) loading.value = false;
   }
 
   // Accuracy is non-critical — never block or break the forecast UI
@@ -173,11 +184,43 @@ onMounted(async () => {
   } catch {
     accuracy.value = null;
   }
+}
+
+/* ── Scheduling: refresh exactly at the top of each hour ───── */
+
+function scheduleHourlyRefresh() {
+  const now = new Date();
+  const next = new Date(now);
+  // +5s buffer so the server's now() is safely past the hour boundary,
+  // guaranteeing ceil("h") advances to the next window.
+  next.setHours(now.getHours() + 1, 0, 5, 0);
+
+  const delay = next.getTime() - now.getTime();
+
+  hourlyTimer = setTimeout(async () => {
+    await loadForecast(false);
+    scheduleHourlyRefresh();   // re-arm for the following hour
+  }, delay);
+}
+
+onMounted(async () => {
+  await loadForecast(true);
+
+  // Precise hourly refresh
+  scheduleHourlyRefresh();
+
+  // Safety net: in case the tab was backgrounded, slept, or the
+  // setTimeout got throttled, re-fetch every 5 minutes.
+  safetyTimer = setInterval(() => loadForecast(false), 5 * 60 * 1000);
+});
+
+onUnmounted(() => {
+  if (hourlyTimer) clearTimeout(hourlyTimer);
+  if (safetyTimer) clearInterval(safetyTimer);
 });
 
 /* ── Formatting helpers ─────────────────────────────────────── */
 
-// Hour label: no decimal points — e.g. "3 PM", "11 PM"
 function hourLabel(time: string) {
   return new Date(time).toLocaleTimeString('en-US', { hour: 'numeric' });
 }
@@ -199,8 +242,6 @@ function chartTooltip(h: any) {
 
 /* ── Chart bar sizing ───────────────────────────────────────── */
 
-/* Track height is 100px total, split into a 50px upper (surplus)
-   and 50px lower (deficit) half. */
 const TRACK_HALF = 50;
 
 const maxAbsBalance = computed(() =>

@@ -1,5 +1,6 @@
 import pandas as pd
 from influxdb_client import InfluxDBClient
+from config import LOCAL_TIMEZONE
 
 from config import (
     INFLUXDB_URL,
@@ -20,26 +21,27 @@ class InfluxDBService:
         self.query_api = self.client.query_api()
 
     def get_recent_energy(self, household_id: str, hours: int) -> pd.DataFrame:
-        # +1 hour buffer so the oldest bucket isn't clipped when
-        # the range boundary lands on a partial hour.
-        query_hours = hours + 1
+        # Align query_hours so we never include a partial current hour
+        now = pd.Timestamp.now(tz=LOCAL_TIMEZONE).floor("h")
+        start = now - pd.Timedelta(hours=hours + 1)
 
         query = f'''
         from(bucket: "{INFLUXDB_BUCKET}")
-          |> range(start: -{query_hours}h)
-          |> filter(fn: (r) =>
-              r["_measurement"] == "energy" and
-              r["householdId"] == "{household_id}" and
-              (r["_field"] == "consumption" or r["_field"] == "generation")
-          )
-          |> aggregateWindow(every: 1h, fn: mean, createEmpty: false)
-          |> pivot(
-              rowKey: ["_time"],
-              columnKey: ["_field"],
-              valueColumn: "_value"
-          )
-          |> sort(columns: ["_time"])
+        |> range(start: {start.isoformat()}, stop: {now.isoformat()})
+        |> filter(fn: (r) =>
+            r["_measurement"] == "energy" and
+            r["householdId"] == "{household_id}" and
+            (r["_field"] == "consumption" or r["_field"] == "generation")
+        )
+        |> aggregateWindow(every: 1h, fn: mean, createEmpty: false, timeSrc: "_start")
+        |> pivot(
+            rowKey: ["_time"],
+            columnKey: ["_field"],
+            valueColumn: "_value"
+        )
+        |> sort(columns: ["_time"])
         '''
+    
 
         df = self.query_api.query_data_frame(query, org=INFLUXDB_ORG)
 

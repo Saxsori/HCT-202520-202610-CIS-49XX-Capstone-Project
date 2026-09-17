@@ -253,21 +253,20 @@ def display_forecast(household_id):
 
 
 def calculate_ai_accuracy(household_id, use_cache: bool = None):
-    if use_cache is None:
-        use_cache = REDIS_ENABLED
-
-    if use_cache:
-        cached = get_json("accuracy", household_id, "latest")
-        if cached is not None and "value" in cached:
-            return cached["value"]
-
+   
     data = _prepare_data(
-        influx.get_recent_energy(
-            household_id,
-            CONTEXT_HOURS + FORECAST_HOURS,
-        )
+        influx.get_recent_energy(household_id, CONTEXT_HOURS + FORECAST_HOURS)
     )
 
+    # Only keep readings aligned to the top of the hour and strictly
+    # before the current (in-progress) hour.
+    now_hour = pd.Timestamp.now(tz=LOCAL_TIMEZONE).floor("h")
+    data = data[
+        (data["ds"] == data["ds"].dt.floor("h")) &
+        (data["ds"] < now_hour)
+    ].reset_index(drop=True)
+
+    
     if len(data) < CONTEXT_HOURS + FORECAST_HOURS:
         return None
 
@@ -331,4 +330,4 @@ def calculate_ai_accuracy(household_id, use_cache: bool = None):
 
 
 if __name__ == "__main__":
-    display_forecast("HH-8287")
+    display_forecast("HH-5639")

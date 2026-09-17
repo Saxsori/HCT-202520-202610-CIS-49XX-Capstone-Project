@@ -15,7 +15,7 @@ class User(Base):
 	last_name = Column(String, nullable=False)
 	email = Column(String, unique=True, index=True, nullable=False)
 	household_type = Column(String, nullable=False)
-	household_location = Column(String, unique=True, nullable=False)
+	household_location = Column(String, nullable=False)
 	vulnerability_flag = Column(String, nullable=True)
 	created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 	is_active = Column(Boolean, default=True)

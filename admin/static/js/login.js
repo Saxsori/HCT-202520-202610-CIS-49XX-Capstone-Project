@@ -6,11 +6,12 @@ async function handleLogin() {
   const msg = document.getElementById('msg');
 
   try {
-    const response = await fetch('/api/admin/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password })
-    });
+	const response = await fetch('/api/admin/login', {
+		method: 'POST',
+		credentials: 'include',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ username, password })
+	});
 
     const data = await response.json();
 

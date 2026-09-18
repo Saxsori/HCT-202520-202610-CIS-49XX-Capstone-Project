@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from data.database import get_db
@@ -11,6 +11,9 @@ from schemas.user import UserOut
 from schemas.auth import LoginRequest, LogoutRequest, RefreshTokenRequest, AdminLoginRequest, TokenPair
 import data.models as models
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from core.config import settings
+
+
 
 
 router = APIRouter()
@@ -38,10 +41,10 @@ def get_me(service: AuthService = Depends(get_auth_service), credentials: HTTPAu
 	return service.get_current_user(credentials)
 
 
-@router.post("/api/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(payload: LogoutRequest, service: AuthService = Depends(get_auth_service)):
-    """Logout endpoint."""
-    service.logout_household(payload.refresh_token)
+@router.post("/api/admin/logout")
+def admin_logout(response: Response):
+	response.delete_cookie(key="admin_access_token", path="/")
+	return {"success": True}
 
 
 @router.post("/api/auth/refresh", response_model=TokenPair)
@@ -51,13 +54,15 @@ def refresh(payload: RefreshTokenRequest, service: AuthService = Depends(get_aut
 
 
 @router.post("/api/admin/login")
-def admin_login(credentials: AdminLoginRequest, service: AuthService = Depends(get_auth_service)):
+def admin_login(credentials: AdminLoginRequest, response: Response, service: AuthService = Depends(get_auth_service)):
     admin = service.login_admin(credentials.username, credentials.password)
     if not admin:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid admin credentials",
         )
+    token = create_access_token(subject=admin.username, token_type="admin_access")
+    response.set_cookie(key="admin_access_token", value=token, httponly=True, secure=False, samesite="lax", max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/")
     return {
         "success": True,
         "message": "Admin login successful",

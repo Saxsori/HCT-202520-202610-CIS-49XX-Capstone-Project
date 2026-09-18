@@ -5,7 +5,9 @@ from data.database import engine
 import data.models as models
 from routers import home, households, users, home, dashboard, auth
 from fastapi.staticfiles import StaticFiles
-
+from core.admin_guard import AdminAuthRedirect
+from fastapi.responses import RedirectResponse
+from fastapi import Request, status
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -29,6 +31,11 @@ async def startup_event():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.exception_handler(AdminAuthRedirect)
+def admin_auth_redirect_handler(request: Request, exc: AdminAuthRedirect):
+	return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
 
 
 app.include_router(home.router)

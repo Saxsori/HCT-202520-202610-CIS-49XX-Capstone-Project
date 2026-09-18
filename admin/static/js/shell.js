@@ -5,3 +5,7 @@ function tick() {
 }
 tick();
 setInterval(tick, 1000);
+document.getElementById('adminAvatar')?.addEventListener('click', async () => {
+	await fetch('/api/admin/logout', { method: 'POST', credentials: 'include' });
+	window.location.href = '/';
+});

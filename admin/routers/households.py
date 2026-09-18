@@ -12,4 +12,4 @@ templates = Jinja2Templates(directory="templates")
 @router.get("/manageHousehold", response_class=HTMLResponse)
 def manage(request: Request, db: Session = Depends(get_db)):
     users = UserRepository(db).get_all()
-    return templates.TemplateResponse("manage-household.html", {"request": request, "users": users})
+    return templates.TemplateResponse("manage_household.html", {"request": request, "users": users, "active_nav": "households"})

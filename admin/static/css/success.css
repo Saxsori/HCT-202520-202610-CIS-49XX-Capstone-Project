@@ -1,0 +1,61 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  font-family: var(--font-body);
+  color: var(--text);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 2rem 1rem;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 2.5rem 2rem;
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.icon {
+  width: 64px; height: 64px;
+  background: rgba(var(--primary-rgb),.08);
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto 1.5rem;
+}
+.checkmark { width: 28px; height: 28px; stroke: var(--primary); stroke-width: 2.5; fill: none; }
+
+.brand { font-size: 11px; color: var(--primary); letter-spacing: 1px; margin-bottom: 8px; font-weight: 700; }
+h2 { font-size: 22px; font-weight: 600; color: var(--text); margin-bottom: 10px; }
+p { font-size: 14px; color: var(--muted); margin-bottom: 1.5rem; }
+.name { color: var(--primary-muted); font-weight: 600; }
+
+.info-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  text-align: left;
+}
+.info-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.info-row:last-child { border-bottom: none; }
+.info-label { font-size: 12px; color: var(--muted-light); }
+.info-value { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: 1px; }
+.info-value.green { color: var(--primary-muted); }
+
+.btn {
+  display: block; width: 100%; padding: 12px;
+  background: var(--primary); color: var(--primary-contrast);
+  border: none; border-radius: var(--radius-sm);
+  font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: none;
+  transition: background .2s;
+}
+.btn:hover { background: var(--primary-shade); }

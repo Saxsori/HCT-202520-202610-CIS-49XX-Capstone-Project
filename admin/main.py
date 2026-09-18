@@ -4,6 +4,7 @@ from services.admin_service import create_admin_if_missing
 from data.database import engine
 import data.models as models
 from routers import home, households, users, home, dashboard, auth
+from fastapi.staticfiles import StaticFiles
 
 
 models.Base.metadata.create_all(bind=engine)
@@ -18,6 +19,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.on_event("startup")
 async def startup_event():

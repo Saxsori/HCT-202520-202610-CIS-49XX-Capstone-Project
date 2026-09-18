@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Registration Successful</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/theme.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/success.css') }}">
+</head>
+<body>
+    <div class="card">
+        <div class="icon">
+            <svg class="checkmark" viewBox="0 0 24 24">
+                <polyline points="20 6 9 17 4 12"/>
+            </svg>
+        </div>
+
+        <div class="brand">ENERGY</div>
+        <p>Household account for <span class="name">{{ firstName }}</span> has been created.</p>
+
+        <div class="info-box">
+            <div class="info-row">
+                <span class="info-label">Household ID</span>
+                <span class="info-value green">{{ householdID }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">4-digit PIN</span>
+                <span class="info-value">{{ pin }}</span>
+            </div>
+        </div>
+
+        <a href="/manageHousehold" class="btn">Back to Manage</a>
+    </div>
+</body>
+</html>

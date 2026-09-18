@@ -12,4 +12,4 @@ templates = Jinja2Templates(directory="templates")
 @router.get("/systemDashboard", response_class=HTMLResponse)
 def system_dashboard(request: Request, db: Session = Depends(get_db)):
     users = UserRepository(db).get_all()
-    return templates.TemplateResponse("system-dashboard.html", {"request": request, "users": users})
+    return templates.TemplateResponse("dashboard.html", {"request": request, "users": users, "active_nav": "dashboard"})

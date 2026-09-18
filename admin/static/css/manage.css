@@ -1,0 +1,14 @@
+.search-wrap { position: relative; margin-top: 4px; }
+.search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted-light); display: flex; }
+.search {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 11px 14px 11px 40px;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+  transition: border .2s;
+}
+.search:focus { border-color: var(--primary); }

@@ -1,0 +1,41 @@
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-alt: #fbfbf9;
+  --surface-hover: #f0f0ec;
+  --border: #e8e8e3;
+  --border-strong: #d8d8d2;
+
+  --primary: #497d00;
+  --primary-shade: #406e00;
+  --primary-tint: #5b8a1a;
+  --primary-muted: #5a7a2e;
+  --primary-contrast: #f7fee7;
+  --primary-rgb: 73, 125, 0;
+
+  --danger: #e7000b;
+  --danger-rgb: 231, 0, 11;
+  --warning: #f59e0b;
+  --warning-rgb: 245, 158, 11;
+  --info: #3b82f6;
+  --info-rgb: 59, 130, 246;
+  --purple: #7c5cbf;
+  --purple-rgb: 124, 92, 191;
+
+  --text: #23241f;
+  --muted: #6b6d63;
+  --muted-rgb: 107, 109, 99;
+  --muted-light: #9a9c8f;
+
+  --radius-sm: 10px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  --shadow-sm: 0 2px 8px rgba(35,36,31,.06);
+  --shadow-md: 0 16px 48px rgba(35,36,31,.08), 0 2px 8px rgba(35,36,31,.04);
+
+  --font-display: 'Syne', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --font-body: 'DM Sans', sans-serif;
+}

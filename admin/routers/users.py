@@ -87,7 +87,7 @@ async def register_form_submit(
     logger.info(f"New user registered: {firstName} {lastName}, Household ID: {hid}, PIN: {pin}")
  
     return templates.TemplateResponse(
-        "success.html",
+        "registration_success.html",
         {"request": request, "firstName": firstName, "householdID": hid, "pin": pin},
     )
  

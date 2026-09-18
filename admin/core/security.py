@@ -19,10 +19,11 @@ def verify_password(password: str, hashed_password: str) -> bool:
 	return pwd_context.verify(password, hashed_password)
 
 
-def create_access_token(subject: str, token_type: str = "access") -> str:
+
+def create_access_token(subject: str, token_type: str = "access", role: str = "user") -> str:
 	"""Create a JWT access token."""
 	expires = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-	to_encode = {"sub": subject, "iat": datetime.now(timezone.utc), "exp": expires, "type": token_type}
+	to_encode = {"sub": subject, "iat": datetime.now(timezone.utc), "exp": expires, "type": token_type, "role": role}
 	return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 

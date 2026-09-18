@@ -61,7 +61,7 @@ def admin_login(credentials: AdminLoginRequest, response: Response, service: Aut
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid admin credentials",
         )
-    token = create_access_token(subject=admin.username, token_type="admin_access")
+    token = create_access_token(subject=admin.username, token_type="admin_access", role=admin.role)
     response.set_cookie(key="admin_access_token", value=token, httponly=True, secure=settings.ENVIRONMENT == "production", samesite="lax", max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/")
     return {
         "success": True,

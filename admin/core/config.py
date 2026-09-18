@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 	ALGORITHM: str
 	ACCESS_TOKEN_EXPIRE_MINUTES: int
 	REFRESH_TOKEN_EXPIRE_DAYS: int
-	ENV: str
+	ENVIRONMENT: str
 
 	class Config:
 		env_file = f"{BASE_DIR}/.env"

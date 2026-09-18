@@ -22,19 +22,19 @@ def verify_password(password: str, hashed_password: str) -> bool:
 def create_access_token(subject: str, token_type: str = "access") -> str:
 	"""Create a JWT access token."""
 	expires = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-	to_encode = {"sub": subject, "exp": expires, "type": token_type}
+	to_encode = {"sub": subject, "iat": datetime.now(timezone.utc), "exp": expires, "type": token_type}
 	return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 
-def decode_access_token(token: str, expected_type: str = "access") -> str:
+def decode_access_token(token: str, expected_type: str = "access") -> str | None:
 	"""Decode a JWT access token and return the subject."""
 	try:
 		payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
 		if payload.get("type") != expected_type:
 			return None
 		return payload.get("sub")
-	except JWTError as e:
+	except JWTError:
 		return None
 
 

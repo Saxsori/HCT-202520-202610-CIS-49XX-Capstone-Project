@@ -62,7 +62,7 @@ def admin_login(credentials: AdminLoginRequest, response: Response, service: Aut
             detail="Invalid admin credentials",
         )
     token = create_access_token(subject=admin.username, token_type="admin_access")
-    response.set_cookie(key="admin_access_token", value=token, httponly=True, secure=False, samesite="lax", max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/")
+    response.set_cookie(key="admin_access_token", value=token, httponly=True, secure=settings.ENVIRONMENT == "production", samesite="lax", max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/")
     return {
         "success": True,
         "message": "Admin login successful",

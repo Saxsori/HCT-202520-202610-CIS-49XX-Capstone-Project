@@ -2,7 +2,7 @@ import os
 from data.database import SessionLocal
 from data.models import Admin
 from data.repositories.admin_repository import AdminRepository
-from core.security import hash_value
+from core.security import hash_password
  
  
 def create_admin_entity(username: str, password: str) -> Admin:
@@ -11,7 +11,7 @@ def create_admin_entity(username: str, password: str) -> Admin:
  
     return Admin(
         username=username,
-        hashed_password=hash_value(password),
+        hashed_password=hash_password(password),
         role="admin"
     )
  

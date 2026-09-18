@@ -5,267 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>GridShare — Admin Portal</title>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --bg: #0d1117;
-      --surface: #161b24;
-      --border: #252d3d;
-      --green: #00e676;
-      --green-glow: rgba(0,230,118,.3);
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --error: #ff6b6b;
-    }
-
-    body {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--bg);
-      font-family: 'DM Sans', sans-serif;
-      overflow: hidden;
-    }
-
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background-image:
-        linear-gradient(rgba(0,230,118,.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0,230,118,.04) 1px, transparent 1px);
-      background-size: 40px 40px;
-      animation: gridDrift 20s linear infinite;
-      pointer-events: none;
-    }
-    @keyframes gridDrift {
-      0%   { transform: translateY(0); }
-      100% { transform: translateY(40px); }
-    }
-
-    body::after {
-      content: '';
-      position: fixed;
-      top: -150px; left: 50%; transform: translateX(-50%);
-      width: 600px; height: 400px;
-      background: radial-gradient(ellipse, rgba(0,230,118,.10) 0%, transparent 70%);
-      pointer-events: none;
-    }
-
-    .card {
-      position: relative;
-      width: 390px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 42px 36px 46px;
-      box-shadow: 0 32px 80px rgba(0,0,0,.6), 0 0 60px rgba(0,230,118,.05);
-      animation: slideUp .5s cubic-bezier(.22,1,.36,1) both;
-    }
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(24px) scale(.97); }
-      to   { opacity: 1; transform: none; }
-    }
-
-    /* ── Logo ── */
-    .logo-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 36px;
-    }
-
-    .logo-icon {
-      width: 64px; height: 64px;
-      background: linear-gradient(135deg, #132a1c, #0d1f14);
-      border: 1px solid rgba(0,230,118,.25);
-      border-radius: 18px;
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 0 24px rgba(0,230,118,.2);
-      animation: glowPulse 3s ease-in-out infinite;
-    }
-    @keyframes glowPulse {
-      0%,100% { box-shadow: 0 0 20px rgba(0,230,118,.2); }
-      50%      { box-shadow: 0 0 38px rgba(0,230,118,.4); }
-    }
-
-    .logo-icon svg { width: 28px; height: 28px; }
-
-    .logo-text {
-      font-family: 'Syne', sans-serif;
-      font-size: 26px;
-      font-weight: 800;
-      color: var(--text);
-      letter-spacing: -.3px;
-    }
-    .logo-text span { color: var(--green); }
-
-    .tagline {
-      font-size: 12.5px;
-      color: var(--muted);
-      text-align: center;
-      line-height: 1.6;
-      margin-top: -6px;
-    }
-
-    /* ── Tab ── */
-    .tab-bar {
-      display: flex;
-      background: #0d1117;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 4px;
-      margin-bottom: 28px;
-    }
-
-    .tab {
-      flex: 1;
-      text-align: center;
-      padding: 9px 0;
-      font-size: 13.5px;
-      font-weight: 500;
-      border-radius: 9px;
-      color: var(--muted);
-      cursor: pointer;
-      transition: all .25s;
-    }
-    .tab.active {
-      background: var(--surface);
-      color: var(--text);
-      font-weight: 700;
-      box-shadow: 0 2px 10px rgba(0,0,0,.4);
-    }
-
-    /* ── Form ── */
-    .field { margin-bottom: 18px; }
-
-    label {
-      display: block;
-      font-size: 10.5px;
-      font-weight: 500;
-      letter-spacing: .9px;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .input-wrap {
-      position: relative;
-      display: flex;
-      align-items: center;
-    }
-
-    .input-wrap svg {
-      position: absolute;
-      left: 14px;
-      width: 16px; height: 16px;
-      color: var(--muted);
-      pointer-events: none;
-    }
-
-    input {
-      width: 100%;
-      background: #0d1117;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px 12px 42px;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 14px;
-      color: var(--text);
-      outline: none;
-      transition: border-color .2s, box-shadow .2s;
-    }
-    input::placeholder { color: #4a5568; }
-    input:focus {
-      border-color: rgba(0,230,118,.45);
-      box-shadow: 0 0 0 3px rgba(0,230,118,.08);
-    }
-
-    .forgot {
-      display: block;
-      text-align: right;
-      font-size: 12.5px;
-      color: var(--green);
-      text-decoration: none;
-      margin-top: 10px;
-      margin-bottom: 28px;
-      opacity: .85;
-      transition: opacity .2s;
-    }
-    .forgot:hover { opacity: 1; }
-
-    /* ── Button ── */
-    .btn {
-      width: 100%;
-      padding: 14px;
-      background: var(--green);
-      color: #0a1a0e;
-      font-family: 'Syne', sans-serif;
-      font-size: 15px;
-      font-weight: 700;
-      border: none;
-      border-radius: 12px;
-      cursor: pointer;
-      letter-spacing: .3px;
-      transition: transform .15s, box-shadow .15s, background .2s;
-      box-shadow: 0 4px 24px rgba(0,230,118,.3);
-    }
-    .btn:hover {
-      background: #1aff8a;
-      box-shadow: 0 6px 32px rgba(0,230,118,.5);
-      transform: translateY(-1px);
-    }
-    .btn:active { transform: translateY(0); }
-
-    /* ── Error / Success ── */
-    .message {
-      margin-top: 16px;
-      padding: 11px 14px;
-      border-radius: 9px;
-      font-size: 13px;
-      text-align: center;
-      display: none;
-    }
-    .message.error {
-      background: rgba(255,107,107,.1);
-      border: 1px solid rgba(255,107,107,.3);
-      color: var(--error);
-      display: block;
-    }
-    .message.success {
-      background: rgba(0,230,118,.1);
-      border: 1px solid rgba(0,230,118,.3);
-      color: var(--green);
-      display: block;
-    }
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/theme.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/login.css') }}">
 </head>
 <body>
 
 <div class="card">
-
-  <!-- Logo -->
   <div class="logo-wrap">
     <div class="logo-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#00e676" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#497d00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
       </svg>
     </div>
-    <div>
-      <div class="logo-text">GridShare</div>
-    </div>
+    <div class="logo-text">GridShare</div>
     <p class="tagline">Decentralized peer-to-peer<br>energy sharing on blockchain</p>
   </div>
 
-  <!-- Tabs -->
   <div class="tab-bar">
     <div class="tab active">Admin Portal</div>
   </div>
 
-  <!-- Form -->
   <div class="field">
     <label>Username</label>
     <div class="input-wrap">
@@ -287,42 +46,10 @@
   </div>
 
   <a href="#" class="forgot">Forgot password?</a>
-
-  <button class="btn" onclick="handleLogin()">Sign In Securely</button>
-
+  <button class="btn" id="loginBtn">Sign In Securely</button>
   <div class="message" id="msg"></div>
-
 </div>
 
-<script>
-  async function handleLogin() {
-  const username = document.getElementById('username').value.trim();
-  const password = document.getElementById('password').value.trim();
-  const msg = document.getElementById('msg');
-
-  try {
-    const response = await fetch('/api/admin/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password })
-    });
-
-    const data = await response.json();
-
-    if (response.ok && data.success) {
-      msg.className = 'message success';
-      msg.textContent = '✓ Access granted. Redirecting to system dashboard…';
-      setTimeout(() => window.location.href = '/systemDashboard', 1500);
-    } else {
-      msg.className = 'message error';
-      msg.textContent = '✗ ' + (data.detail || 'Invalid credentials.');
-    }
-  } catch (err) {
-    msg.className = 'message error';
-    msg.textContent = '✗ Server error. Please try again.';
-  }
-}
-</script>
-
+<script src="{{ url_for('static', path='js/login.js') }}"></script>
 </body>
 </html>

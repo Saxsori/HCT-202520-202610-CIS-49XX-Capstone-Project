@@ -14,10 +14,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from core.config import settings
 
 
-
-
 router = APIRouter()
-
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -33,6 +30,13 @@ def get_user_service(db: Session = Depends(get_db)) -> UserService:
 def login(payload: LoginRequest, service: AuthService = Depends(get_auth_service)):
 	"""Login endpoint for the Vue.js frontend using Household ID and Password."""
 	return service.login_household(payload.household_id, payload.password, payload.device_id)  # You can pass device_id if needed
+
+
+@router.post("/api/auth/logout")
+def logout(payload: LogoutRequest, service: AuthService = Depends(get_auth_service)):
+	"""Logout endpoint for the Vue.js frontend."""
+	service.logout_household(payload.refresh_token)
+	return {"success": True, "message": "Logout successful"}
 
 
 @router.get("/api/auth/me", response_model=UserOut)

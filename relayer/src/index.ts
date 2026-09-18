@@ -14,9 +14,11 @@ interface EnergyUpdate {
 
 const app = express();
 
+const REDIS_URL = process.env.REDIS_URL!
+
 // Redis client
 export const redisClient = createClient({
-	url: 'redis://redis:6379'
+	url: REDIS_URL
 });
 
 redisClient.on('error', (err) => console.error('Redis error:', err));

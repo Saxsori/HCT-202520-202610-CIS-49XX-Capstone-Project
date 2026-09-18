@@ -2,8 +2,8 @@ import Web3 from "web3"
 import contractJson from "@/contracts/EnergySettlement.json"
 import addressJson from "@/contracts/contract-address.json"
 
-// ⚡ WebSocket provider (REQUIRED for events)
-const WS_URL = "ws://127.0.0.1:8545"
+const RPC_HOST = import.meta.env.VITE_RPC_HOST!
+const WS_URL = `ws://${RPC_HOST}`
 
 export const web3 = new Web3(
   new Web3.providers.WebsocketProvider(WS_URL)

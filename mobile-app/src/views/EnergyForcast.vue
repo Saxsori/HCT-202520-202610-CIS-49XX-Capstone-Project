@@ -88,8 +88,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import MainHeader from '@/components/MainHeader.vue';
-import { IonHeader, IonToolbar, IonTitle, IonContent, IonPage, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonBadge } from '@ionic/vue';
-import { useAuth } from '@/composables/useAuth';
+import { IonContent, IonPage, IonCard, IonCardContent, IonBadge, IonButton, IonSegment, IonSegmentButton, IonList, IonItem, IonLabel } from '@ionic/vue';
 import { Chart as ChartJS, Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale } from 'chart.js'
 import ChartDataLabels from 'chartjs-plugin-datalabels'
 import { Bar } from 'vue-chartjs'

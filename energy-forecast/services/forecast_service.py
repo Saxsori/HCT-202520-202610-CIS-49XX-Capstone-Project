@@ -12,17 +12,32 @@ from config import (
     MIN_HISTORY_HOURS,
     LOCAL_TIMEZONE,
     REDIS_FORECAST_TTL,
-    REDIS_ACCURACY_TTL,
-    REDIS_ENABLED,
+    REDIS_ENABLED
 )
 
 influx = InfluxDBService()
 
 
+# ────────────────────────────────────────────────────────────────
+# Helpers
+# ────────────────────────────────────────────────────────────────
+
 def format_time(hours):
-    if hours < 1:
-        return f"{hours * 60:.0f} min"
-    return f"{round(hours)} hr"
+
+    hours = max(0, float(hours))
+
+    total_minutes = round(hours * 60)
+
+    if total_minutes < 60:
+        return f"{total_minutes} min"
+
+    whole_hours = total_minutes // 60
+    minutes = total_minutes % 60
+
+    if minutes == 0:
+        return f"{whole_hours} hr"
+
+    return f"{whole_hours} hr {minutes} min"
 
 
 class NotEnoughHistoryError(Exception):
@@ -51,6 +66,7 @@ def _prepare_data(data):
 
 
 def _forecast(data, column, hours, start_time=None):
+
     history = torch.tensor(
         data[column].values,
         dtype=torch.float32,
@@ -97,17 +113,86 @@ def _forecast(data, column, hours, start_time=None):
     })
 
 
+def calculate_forecast_confidence(result: pd.DataFrame) -> float | None:
+    """
+    Compute an instant confidence score for the current forecast
+    using the prediction intervals returned by Chronos.
+
+    Higher = narrower prediction bands = more confident.
+    Returns a value in [0, 100], or None if it can't be computed.
+    """
+
+    if result.empty:
+        return None
+
+    # ── Consumption relative interval width ────────────────────
+    mean_consumption = result["predicted_consumption"].abs().mean()
+
+    if mean_consumption < 1e-6:
+        return None
+
+    consumption_rel_width = (
+        (result["consumption_upper"] - result["consumption_lower"]).mean()
+        / mean_consumption
+    )
+
+    # ── Generation relative interval width ─────────────────────
+    # Treat anything below 0.1 kWh as "essentially zero" so a
+    # Consumer household with near-zero generation doesn't drag
+    # the confidence score to 0.
+    mean_generation = result["predicted_generation"].abs().mean()
+
+    if mean_generation < 0.1:
+        generation_rel_width = 0.0
+    else:
+        generation_rel_width = (
+            (result["generation_upper"] - result["generation_lower"]).mean()
+            / mean_generation
+        )
+
+    # ── Blend the two ──────────────────────────────────────────
+    relative_width = (consumption_rel_width + generation_rel_width) / 2
+
+    # relative_width = 0  → 100% confident
+    # relative_width ≥ 1  → 0% confident
+    confidence = max(0.0, min(100.0, (1 - relative_width) * 100))
+
+    return round(confidence, 1)
+
+
+# ────────────────────────────────────────────────────────────────
+# Main forecast
+# ────────────────────────────────────────────────────────────────
+
 def get_forecast(household_id, use_cache: bool = None):
+
     if use_cache is None:
         use_cache = REDIS_ENABLED
 
+    now = pd.Timestamp.now(tz=LOCAL_TIMEZONE)
+    expected_start = now.ceil("h")
+
+    # ── Cache read ─────────────────────────────────────────────
     if use_cache:
         cached = get_json("forecast", household_id, "latest")
+
         if cached is not None:
             df = pd.DataFrame(cached)
             df["time"] = pd.to_datetime(df["time"])
-            return df
 
+            # Only trust the cache if:
+            #   1. it starts at the hour we expect right now, AND
+            #   2. it already carries the "confidence" column
+            #      (older cached entries from before this change
+            #       won't, so they'll be recomputed instead).
+            if (
+                not df.empty
+                and df["time"].iloc[0] == expected_start
+                and "confidence" in df.columns
+            ):
+                return df
+
+    # ── History fetch ──────────────────────────────────────────
     data = _prepare_data(
         influx.get_recent_energy(
             household_id,
@@ -115,29 +200,43 @@ def get_forecast(household_id, use_cache: bool = None):
         )
     )
 
-    if len(data) < 2:
-        raise NotEnoughHistoryError(len(data), MIN_HISTORY_HOURS)
+    first_reading = influx.get_first_energy_time(household_id)
 
-    span_hours = (
-        data["ds"].iloc[-1] - data["ds"].iloc[0]
-    ).total_seconds() / 3600
+    if first_reading is None:
+        raise NotEnoughHistoryError(0, MIN_HISTORY_HOURS)
 
-    if span_hours < MIN_HISTORY_HOURS:
+    now = pd.Timestamp.now(tz=LOCAL_TIMEZONE)
+
+    actual_history_hours = max(
+        0,
+        (now - first_reading).total_seconds() / 3600
+    )
+
+    if actual_history_hours < MIN_HISTORY_HOURS:
         raise NotEnoughHistoryError(
-            span_hours,
-            MIN_HISTORY_HOURS,
+            actual_history_hours,
+            MIN_HISTORY_HOURS
         )
 
+    if len(data) < MIN_HISTORY_HOURS:
+        raise NotEnoughHistoryError(
+            actual_history_hours,
+            MIN_HISTORY_HOURS
+        )
+
+    # ── Forecast both signals on the same start hour ───────────
     consumption = _forecast(
         data,
         "consumption",
         FORECAST_HOURS,
+        start_time=expected_start,
     )
 
     generation = _forecast(
         data,
         "generation",
         FORECAST_HOURS,
+        start_time=expected_start,
     )
 
     result = pd.DataFrame({
@@ -167,21 +266,32 @@ def get_forecast(household_id, use_cache: bool = None):
         "Consumer",
     )
 
-    result = result.round(2)
+    # ── Instant confidence (no backtest needed) ────────────────
+    confidence = calculate_forecast_confidence(result)
+    result["confidence"] = confidence
 
+    # ── Cache write ────────────────────────────────────────────
     if use_cache:
+        seconds_to_next_hour = (expected_start - now).total_seconds()
+        ttl = min(REDIS_FORECAST_TTL, max(int(seconds_to_next_hour), 1))
+
         set_json(
             "forecast",
             household_id,
             "latest",
             result.to_dict(orient="records"),
-            REDIS_FORECAST_TTL,
+            ttl,
         )
 
     return result
 
 
+# ────────────────────────────────────────────────────────────────
+# CLI display
+# ────────────────────────────────────────────────────────────────
+
 def display_forecast(household_id):
+
     try:
         result = get_forecast(household_id)
 
@@ -220,6 +330,10 @@ def display_forecast(household_id):
     print(f"Last actual reading: {data['ds'].iloc[-1]}")
     print(f"First forecast hour: {result['time'].iloc[0]}")
 
+    if "confidence" in result.columns:
+        conf = result["confidence"].iloc[0]
+        print(f"Forecast confidence: {conf}%")
+
     print("\n" + "=" * 70)
     print(f"             NEXT {FORECAST_HOURS}-HOUR FORECAST")
     print("=" * 70)
@@ -250,83 +364,6 @@ def display_forecast(household_id):
     print("\n" + "=" * 70)
     print("                  FORECAST COMPLETE")
     print("=" * 70)
-
-
-def calculate_ai_accuracy(household_id, use_cache: bool = None):
-   
-    data = _prepare_data(
-        influx.get_recent_energy(household_id, CONTEXT_HOURS + FORECAST_HOURS)
-    )
-
-    # Only keep readings aligned to the top of the hour and strictly
-    # before the current (in-progress) hour.
-    now_hour = pd.Timestamp.now(tz=LOCAL_TIMEZONE).floor("h")
-    data = data[
-        (data["ds"] == data["ds"].dt.floor("h")) &
-        (data["ds"] < now_hour)
-    ].reset_index(drop=True)
-
-    
-    if len(data) < CONTEXT_HOURS + FORECAST_HOURS:
-        return None
-
-    history = data.iloc[:-FORECAST_HOURS]
-    actual  = data.iloc[-FORECAST_HOURS:].reset_index(drop=True)
-
-    backtest_start = (
-        history["ds"].iloc[-1].floor("h")
-        + pd.Timedelta(hours=1)
-    )
-
-    expected_times = pd.date_range(
-        start=backtest_start,
-        periods=FORECAST_HOURS,
-        freq="h",
-    )
-
-    if not pd.DatetimeIndex(actual["ds"]).equals(expected_times):
-        return None
-
-    accuracies = []
-
-    for column in ["consumption", "generation"]:
-        forecast = _forecast(
-            history,
-            column,
-            FORECAST_HOURS,
-            start_time=backtest_start,
-        )
-
-        predicted = forecast["prediction"].to_numpy()
-        real      = actual[column].to_numpy()
-
-        denominator = (np.abs(real) + np.abs(predicted)) / 2
-        valid = denominator > 0
-
-        if valid.any():
-            smape = (
-                np.abs(real[valid] - predicted[valid])
-                / denominator[valid]
-            ).mean()
-
-            accuracies.append(np.clip((1 - smape) * 100, 0, 100))
-
-    result = (
-        round(float(np.mean(accuracies)), 1)
-        if accuracies
-        else None
-    )
-
-    if use_cache:
-        set_json(
-            "accuracy",
-            household_id,
-            "latest",
-            {"value": result},
-            REDIS_ACCURACY_TTL,
-        )
-
-    return result
 
 
 if __name__ == "__main__":

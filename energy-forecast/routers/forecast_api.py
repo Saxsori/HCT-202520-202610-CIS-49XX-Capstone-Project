@@ -3,43 +3,17 @@ from fastapi import APIRouter, HTTPException
 from services.forecast_service import (
     get_forecast,
     NotEnoughHistoryError,
-    calculate_ai_accuracy,
+    
 )
 
-from schemas.forecast import ForecastResponse, AccuracyResponse
-from config import FORECAST_HOURS
+from schemas.forecast import ForecastResponse
+
 
 
 router = APIRouter(
     prefix="/api/forecast",
     tags=["forecast"],
 )
-
-
-@router.get("/{household_id}/accuracy", response_model=AccuracyResponse)
-def get_forecast_accuracy(household_id: str):
-
-    try:
-        accuracy_percent = calculate_ai_accuracy(household_id)
-
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error))
-
-    if accuracy_percent is None:
-        return {
-            "household_id": household_id,
-            "accuracy_percent": None,
-            "evaluated_hours": 0,
-            "message": "Not enough data to calculate accuracy.",
-        }
-
-    return {
-        "household_id": household_id,
-        "accuracy_percent": accuracy_percent,
-        "evaluated_hours": FORECAST_HOURS,
-        "message": "Accuracy calculated successfully.",
-    }
-
 
 
 @router.get("/{household_id}", response_model=ForecastResponse)

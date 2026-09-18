@@ -14,14 +14,11 @@ class ForecastHour(BaseModel):
     energy_balance: float
     energy_status: str
     household_type: str
+    confidence: Optional[float]
 
 
 class ForecastResponse(BaseModel):
     household_id: str
+    confidence: Optional[float] = None
     forecast: List[ForecastHour]
 
-class AccuracyResponse(BaseModel):
-    household_id: str
-    accuracy_percent: Optional[float]
-    evaluated_hours: int
-    message: str

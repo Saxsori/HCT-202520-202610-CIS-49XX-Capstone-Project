@@ -7,6 +7,21 @@
   <div class="topbar-right">
     <div class="topbar-time" id="clock">09:41:22</div>
     <div class="topbar-status">All systems operational</div>
-	<div class="avatar" id="adminAvatar" title="Log out" style="cursor:pointer">{{ admin.username[:2].upper() }}</div>
+
+    <div class="avatar-menu">
+      <button class="avatar" id="avatarBtn" aria-haspopup="true" aria-expanded="false">
+        {{ admin.username[:2].upper() }}
+      </button>
+      <div class="avatar-dropdown" id="avatarDropdown">
+        <div class="dropdown-user">
+          <div class="dropdown-name">{{ admin.username }}</div>
+          <div class="dropdown-role">{{ admin.role }}</div>
+        </div>
+        <div class="dropdown-divider"></div>
+        <button class="dropdown-item logout" id="logoutBtn">
+          <span class="dropdown-icon">⏻</span> Log out
+        </button>
+      </div>
+    </div>
   </div>
 </header>

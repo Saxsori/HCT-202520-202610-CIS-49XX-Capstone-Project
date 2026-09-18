@@ -13,6 +13,27 @@ const user = ref<Household | null>(null)
 const isInitialized = ref(false)
 const isAuthenticated = computed(() => user.value !== null)
 
+
+async function clearSession(): Promise<void> {
+	await secureStorage.removeAccessToken()
+	await secureStorage.removeRefreshToken()
+	user.value = null
+}
+
+async function refreshSession(refreshToken: string): Promise<boolean> {
+	try {
+		const { data } = await api.post('/auth/refresh', { refresh_token: refreshToken })
+		await secureStorage.setAccessToken(data.access_token)
+		await secureStorage.setRefreshToken(data.refresh_token)
+		await fetchCurrentUser()
+		return true
+	} catch {
+		await clearSession()
+		return false
+	}
+}
+
+
 async function login(householdId: string, password: string, deviceId: string | null): Promise<void> {
 	const { data } = await api.post('/auth/login', { household_id: householdId, password, device_id: deviceId })
 	await secureStorage.setAccessToken(data.access_token)
@@ -47,18 +68,26 @@ async function logout(): Promise<void> {
 
 async function init(): Promise<void> {
 	if (isInitialized.value) return
-	const accessToken = await secureStorage.getAccessToken()
-	if (accessToken) {
-		try {
-			await fetchCurrentUser()
-		} catch (error) {
-			console.error('Error fetching current user during init:', error)
-			await secureStorage.removeAccessToken()
-			await secureStorage.removeRefreshToken()
-			user.value = null
+	try {
+		const accessToken = await secureStorage.getAccessToken()
+		const refreshToken = await secureStorage.getRefreshToken()
+	
+		if (accessToken) {
+			try {
+				await fetchCurrentUser()
+			} catch (error) {
+				console.error('Error fetching current user during init:', error)
+				if (refreshToken)
+					await refreshSession(refreshToken)
+				else
+					await clearSession()
+			}
+		} else if (refreshToken) {
+			await refreshSession(refreshToken)
 		}
-	} 
-	isInitialized.value = true
+	} finally {
+		isInitialized.value = true
+	}
 }
 
 window.addEventListener('auth:logout', async () => {

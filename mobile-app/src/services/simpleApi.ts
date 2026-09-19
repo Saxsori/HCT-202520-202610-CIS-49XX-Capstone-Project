@@ -1,7 +1,7 @@
-const API_URL = 'http://localhost:8000';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL!
 
 export const simpleLogin = async (householdID: string, pin: string) => {
-  const response = await fetch(`${API_URL}/api/login`, {
+  const response = await fetch(`${API_BASE_URL}/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -22,7 +22,7 @@ export const simpleLogin = async (householdID: string, pin: string) => {
 
 // Verify If household ID exists
 export const verifyHousehold = async (householdID: string) => {
-  const response = await fetch(`${API_URL}/api/verify-household/${householdID}`);
+  const response = await fetch(`${API_BASE_URL}/verify-household/${householdID}`);
   const data = await response.json();
   return data.exists;
 };

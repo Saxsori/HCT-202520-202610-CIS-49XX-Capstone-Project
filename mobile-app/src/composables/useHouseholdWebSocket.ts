@@ -59,6 +59,8 @@ export function useHouseholdWebSocket(householdId: MaybeRefOrGetter<string>, ser
 		if (socket) socket.disconnect();
 		socket = null;
 		isConnected.value = false;
+		latestData.value = null;
+		error.value = null;
 	};
 
 	watch(

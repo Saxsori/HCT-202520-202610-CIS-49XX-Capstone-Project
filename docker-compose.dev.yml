@@ -12,7 +12,7 @@ services:
       - dapp-network
       - relayer-attestor-network
     environment:
-      - NODE_ENV=development
+      - NODE_ENV=${NODE_ENV}
     volumes:
       - ./block-chain:/app
       - /app/node_modules
@@ -31,9 +31,11 @@ services:
     networks:
       - dapp-network
     environment:
-      - NODE_ENV=development
-    env_file:
-      - .env
+      - NODE_ENV=${NODE_ENV}
+      - WALLET_ADDRESS_R=${WALLET_ADDRESS_R}
+      - WALLET_ADDRESS_1=${WALLET_ADDRESS_1}
+      - WALLET_ADDRESS_2=${WALLET_ADDRESS_2}
+      - WALLET_ADDRESS_3=${WALLET_ADDRESS_3}
     volumes:
       - ./block-chain:/app
       - ./mobile-app/src/contracts:/app/outputs/mobile
@@ -68,8 +70,13 @@ services:
       - ./mobile-app:/app
       - /app/node_modules
     environment:
-      - VITE_HARDHAT_URL=http://hardhat:8545
-      - CHOKIDAR_USEPOLLING=true
+      - CHOKIDAR_USEPOLLING=${CHOKIDAR_USEPOLLING}
+      - VITE_API_BASE_URL=${VITE_API_BASE_URL}
+      - VITE_RPC_URL=${VITE_RPC_URL}
+      - VITE_RELAYER_URL=${VITE_RELAYER_URL}
+      - VITE_ACCESS_TOKEN_KEY=${VITE_ACCESS_TOKEN_KEY}
+      - VITE_REFRESH_TOKEN_KEY=${VITE_REFRESH_TOKEN_KEY}
+      - VITE_RPC_HOST=${VITE_RPC_HOST}
     restart: always
   
   influxdb:
@@ -77,12 +84,12 @@ services:
     ports:
       - "8086:8086"
     environment:
-      - DOCKER_INFLUXDB_INIT_MODE=setup
-      - DOCKER_INFLUXDB_INIT_USERNAME=myuser
-      - DOCKER_INFLUXDB_INIT_PASSWORD=mypassword
-      - DOCKER_INFLUXDB_INIT_ORG=myorg
-      - DOCKER_INFLUXDB_INIT_BUCKET=mybucket
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=mytoken123
+      - DOCKER_INFLUXDB_INIT_MODE=${INFLUXDB_MODE}
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUXDB_USERNAME}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASSWORD}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_ADMIN_TOKEN}
     healthcheck:
       test: ["CMD", "influx", "ping", "--host", "http://localhost:8086"]
       interval: 10s
@@ -122,16 +129,17 @@ services:
       hardhat:
         condition: service_healthy
     environment:
-      - NODE_ENV=development
-      - INFLUXDB_URL=http://influxdb:8086
-      - INFLUXDB_TOKEN=mytoken123
-      - INFLUXDB_ORG=myorg
-      - INFLUXDB_BUCKET=mybucket
-      - DB_PATH=/app/db/households.db
-      - ADMIN_API_URL=http://admin-dash:8000
-      - ETHEREUM_RPC_URL=http://hardhat:8545
-    env_file:
-      - .env
+      - ADMIN_API_URL=${ADMIN_API_URL}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
+      - NODE_ENV=${NODE_ENV}
+      - INFLUXDB_URL=${INFLUXDB_URL}
+      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN}
+      - INFLUXDB_ORG=${INFLUXDB_ORG}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET}
+      - DEPLOYER_PRIVATE_KEY=${DEPLOYER_PRIVATE_KEY}
+      - REDIS_URL=${REDIS_URL}
+      - RELAYER_PORT=${RELAYER_PORT}
+      - WALLET_ADDRESS_R_PRIVATE_KEY=${WALLET_ADDRESS_R_PRIVATE_KEY}
     volumes:
       - ./relayer:/app          
       - /app/node_modules
@@ -148,11 +156,11 @@ services:
       relayer:
         condition: service_healthy
     environment:
-      - NODE_ENV=development
-      - RELAYER_URL=http://relayer:3000
-      - ADMIN_API_URL=http://admin-dash:8000
-      - REDIS_URL=redis://redis:6379
-      - ETHEREUM_RPC_URL=http://hardhat:8545
+      - NODE_ENV=${NODE_ENV}
+      - RELAYER_URL=${RELAYER_URL}
+      - ADMIN_API_URL=${ADMIN_API_URL}
+      - REDIS_URL=${REDIS_URL}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
     env_file:
       - .env
     volumes:
@@ -172,11 +180,11 @@ services:
       relayer:
         condition: service_healthy
     environment:
-      - NODE_ENV=development
-      - RELAYER_URL=http://relayer:3000
-      - ADMIN_API_URL=http://admin-dash:8000
-      - REDIS_URL=redis://redis:6379
-      - ETHEREUM_RPC_URL=http://hardhat:8545
+      - NODE_ENV=${NODE_ENV}
+      - RELAYER_URL=${RELAYER_URL}
+      - ADMIN_API_URL=${ADMIN_API_URL}
+      - REDIS_URL=${REDIS_URL}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
     env_file:
       - .env
     volumes:
@@ -190,10 +198,17 @@ services:
       context: ./admin
       dockerfile: dev.dockerfile
     environment:
-      - ADMIN_USERNAME=admin
-      - ADMIN_PASSWORD=SecurePass123
-    env_file:
-      - .env
+      - ADMIN_USERNAME=${ADMIN_USERNAME}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - DATABASE_URL=${DATABASE_URL}
+      - SECRET_KEY=${SECRET_KEY}
+      - ALGORITHM=${ALGORITHM}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
+      - REFRESH_TOKEN_EXPIRE_DAYS=${REFRESH_TOKEN_EXPIRE_DAYS}
+      - ENVIRONMENT=${ENVIRONMENT}
+      - RELAYER_URL=${RELAYER_URL}
+      - DEPLOYER_PRIVATE_KEY=${DEPLOYER_PRIVATE_KEY}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
     depends_on:
       deploy:
         condition: service_completed_successfully
@@ -225,11 +240,10 @@ services:
     volumes:
       - sqlite_data:/data
     environment:
-      - SQLITE_DATABASE=/data/households.db
+      - SQLITE_DATABASE=${SQLITE_DATABASE}
     restart: always
     depends_on:
       - admin-dash
-
 
 
 networks:

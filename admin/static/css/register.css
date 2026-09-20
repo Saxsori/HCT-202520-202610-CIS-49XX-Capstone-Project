@@ -1,0 +1,80 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  font-family: var(--font-body);
+  color: var(--text);
+  display: flex;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 2rem;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: var(--shadow-sm);
+}
+
+.brand { font-size: 11px; color: var(--primary); letter-spacing: 1px; margin-bottom: 6px; font-weight: 700; }
+h2 { font-size: 22px; font-weight: 600; color: var(--text); margin-bottom: 2rem; }
+
+.field { margin-bottom: 1.25rem; }
+label.lbl { display: block; font-size: 12px; color: var(--muted); letter-spacing: .5px; margin-bottom: 6px; }
+.hint { color: var(--muted-light); font-size: 11px; }
+
+input[type=text], input[type=email] {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+  transition: border .2s;
+}
+input[type=text]:focus, input[type=email]:focus { border-color: var(--primary); }
+input.invalid { border-color: var(--danger); }
+
+p.err { display: none; color: var(--danger); font-size: 12px; margin-top: 5px; }
+
+.type-selector { display: flex; gap: 12px; margin-top: 6px; }
+.type-btn {
+  flex: 1; text-align: center; padding: 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--muted); cursor: pointer;
+  transition: all 0.2s; font-size: 14px;
+}
+.type-btn.active { background: var(--primary); color: var(--primary-contrast); border-color: var(--primary); font-weight: 600; }
+
+.vuln-section { display: none; }
+.vuln-section.visible { display: block; }
+
+.cb-group { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.cb-label { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
+.cb-label input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+
+#vulnErr { display: none; color: var(--danger); font-size: 12px; margin-top: 6px; }
+
+.btn {
+  width: 100%; margin-top: 1.5rem; padding: 12px;
+  background: var(--primary); color: var(--primary-contrast);
+  border: none; border-radius: var(--radius-sm);
+  font-size: 15px; font-weight: 600; cursor: pointer;
+  transition: background .2s;
+}
+.btn:hover { background: var(--primary-shade); }
+
+.server-err {
+  background: rgba(var(--danger-rgb),.06);
+  border: 1px solid rgba(var(--danger-rgb),.25);
+  color: var(--danger);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: 13px;
+  margin-bottom: 1.25rem;
+}

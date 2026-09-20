@@ -1,4 +1,5 @@
 from pydantic import BaseModel
+import uuid
 
 
 class WalletCreate(BaseModel):
@@ -8,7 +9,7 @@ class WalletCreate(BaseModel):
 
 
 class WalletUser(BaseModel):
-	id: int
+	id: uuid.UUID
 	wallet_address: str
 	household_id: str
 

@@ -1,0 +1,174 @@
+{% extends "layout_admin.html" %}
+
+{% block title %}System Dashboard{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">System Dashboard</div>
+    <div class="page-sub">Admin · Sunday, May 03, 2026</div>
+  </div>
+  <div class="page-actions">
+    <button class="btn">⚠ Outage Mode</button>
+    <button class="btn primary">↓ Export Report</button>
+  </div>
+</div>
+
+<div class="kpi-row">
+  <div class="kpi-card">
+    <div class="kpi-label">Active Households</div>
+    <div class="kpi-value">44<sup>/47</sup></div>
+    <div class="kpi-foot red">● 3 deactivated</div>
+    <div class="kpi-spark">
+      <div class="spark-bar" style="height:40%"></div>
+      <div class="spark-bar" style="height:55%"></div>
+      <div class="spark-bar" style="height:50%"></div>
+      <div class="spark-bar" style="height:70%"></div>
+      <div class="spark-bar" style="height:60%"></div>
+      <div class="spark-bar" style="height:80%"></div>
+      <div class="spark-bar" style="height:75%"></div>
+      <div class="spark-bar" style="height:90%"></div>
+      <div class="spark-bar" style="height:85%"></div>
+      <div class="spark-bar" style="height:93%"></div>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Total Transfer</div>
+    <div class="kpi-value green">142 <sup style="font-size:16px;color:var(--muted)">kWh</sup></div>
+    <div class="kpi-foot muted">Today's energy flow</div>
+    <div class="kpi-spark">
+      <div class="spark-bar" style="height:30%"></div>
+      <div class="spark-bar" style="height:45%"></div>
+      <div class="spark-bar" style="height:38%"></div>
+      <div class="spark-bar" style="height:60%"></div>
+      <div class="spark-bar" style="height:72%"></div>
+      <div class="spark-bar" style="height:55%"></div>
+      <div class="spark-bar" style="height:80%"></div>
+      <div class="spark-bar" style="height:88%"></div>
+      <div class="spark-bar" style="height:76%"></div>
+      <div class="spark-bar" style="height:100%"></div>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Blockchain TX</div>
+    <div class="kpi-value info">1,284</div>
+    <div class="kpi-foot green">↑ 18% vs yesterday</div>
+    <div class="kpi-spark">
+      <div class="spark-bar" style="height:50%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:62%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:55%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:75%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:65%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:85%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:78%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:92%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:88%;background:var(--info)"></div>
+      <div class="spark-bar" style="height:100%;background:var(--info)"></div>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Community Score</div>
+    <div class="kpi-value purple">612</div>
+    <div class="kpi-foot muted">Community average</div>
+    <div class="kpi-spark">
+      <div class="spark-bar" style="height:58%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:62%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:60%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:65%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:70%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:68%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:74%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:72%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:78%;background:var(--purple)"></div>
+      <div class="spark-bar" style="height:80%;background:var(--purple)"></div>
+    </div>
+  </div>
+</div>
+
+<div class="content-grid">
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Transfer Analytics — Today's Transactions</div>
+      <div class="panel-meta">
+        <span class="meta-label">COUNT</span>
+        <span class="panel-count">28</span>
+        <span class="meta-divider"></span>
+        <span class="meta-label">TOTAL</span>
+        <span class="panel-volume">142 kWh</span>
+      </div>
+    </div>
+    <table class="tx-table">
+      <thead>
+        <tr><th>Route</th><th>Hash · Time</th><th>Status</th><th>Progress</th><th>Volume</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><div class="tx-route-cell">HH-1102 <span class="tx-arrow">→</span> HH-0891</div></td>
+          <td><div class="tx-hash">0xa3f...012</div><div class="tx-time">09:14</div></td>
+          <td><span class="badge verified">verified</span></td>
+          <td><div class="mini-bar"><div class="mini-bar-fill" style="width:100%;animation-delay:0.3s"></div></div></td>
+          <td><div class="tx-kwh">2.4 kWh</div></td>
+        </tr>
+        <tr>
+          <td><div class="tx-route-cell">HH-3301 <span class="tx-arrow">→</span> HH-2847</div></td>
+          <td><div class="tx-hash">0xc7e...44a</div><div class="tx-time">08:52</div></td>
+          <td><span class="badge verified">verified</span></td>
+          <td><div class="mini-bar"><div class="mini-bar-fill" style="width:100%;animation-delay:0.4s"></div></div></td>
+          <td><div class="tx-kwh">1.8 kWh</div></td>
+        </tr>
+        <tr>
+          <td><div class="tx-route-cell">HH-0234 <span class="tx-arrow">→</span> HH-1455</div></td>
+          <td><div class="tx-hash">0xf1d...9c6</div><div class="tx-time">08:30</div></td>
+          <td><span class="badge verified">verified</span></td>
+          <td><div class="mini-bar"><div class="mini-bar-fill" style="width:100%;animation-delay:0.5s"></div></div></td>
+          <td><div class="tx-kwh">3.1 kWh</div></td>
+        </tr>
+        <tr>
+          <td><div class="tx-route-cell">HH-0891 <span class="tx-arrow">→</span> HH-3301</div></td>
+          <td><div class="tx-hash">0xb2a...f71</div><div class="tx-time">08:11</div></td>
+          <td><span class="badge pending">pending</span></td>
+          <td><div class="mini-bar"><div class="mini-bar-fill" style="width:62%;animation-delay:0.6s"></div></div></td>
+          <td><div class="tx-kwh amber">0.9 kWh</div></td>
+        </tr>
+        <tr>
+          <td><div class="tx-route-cell">HH-2847 <span class="tx-arrow">→</span> HH-0234</div></td>
+          <td><div class="tx-hash">0x9da...c3e</div><div class="tx-time">07:55</div></td>
+          <td><span class="badge verified">verified</span></td>
+          <td><div class="mini-bar"><div class="mini-bar-fill" style="width:100%;animation-delay:0.7s"></div></div></td>
+          <td><div class="tx-kwh">4.2 kWh</div></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="right-col">
+    <div class="hh-panel">
+      <div class="mini-panel-title">Household Status</div>
+      <div class="hh-donut-wrap">
+        <svg class="donut-svg" width="80" height="80" viewBox="0 0 80 80">
+          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--border-strong)" stroke-width="10"/>
+          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--primary)" stroke-width="10"
+            stroke-dasharray="188 201" stroke-dashoffset="50"/>
+          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--danger)" stroke-width="10"
+            stroke-dasharray="13 201" stroke-dashoffset="-138"/>
+          <text x="40" y="44" text-anchor="middle" font-family="'Bebas Neue',sans-serif"
+            font-size="18" fill="var(--text)" letter-spacing="1">47</text>
+        </svg>
+        <div class="hh-legend">
+          <div class="legend-row"><div class="legend-dot" style="background:var(--primary)"></div>Active<div class="legend-val">44</div></div>
+          <div class="legend-row"><div class="legend-dot" style="background:var(--danger)"></div>Deactivated<div class="legend-val">3</div></div>
+          <div class="legend-row"><div class="legend-dot" style="background:var(--muted-light)"></div>Total<div class="legend-val">47</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', path='js/dashboard.js') }}"></script>
+{% endblock %}

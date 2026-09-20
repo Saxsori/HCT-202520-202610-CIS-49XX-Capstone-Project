@@ -11,27 +11,29 @@ import { relayerSigner, provider, tokenContractWritter, minAttestorContractWritt
 import { EnergyUpdate } from './types/energy.types';
 import deployment from './contracts/contract-address.json';
 
+
+// config 
+const PORT = process.env.RELAYER_PORT;
+const url = process.env.INFLUXDB_URL;
+const token = process.env.INFLUXDB_TOKEN;
+const org = process.env.INFLUXDB_ORG;
+const bucket = process.env.INFLUXDB_BUCKET;
+const REDIS_URL = process.env.REDIS_URL!
 const EMA_CONTRACT_ADDRESS = deployment.EnergyMintAttestor;
 const ET_CONTRACT_ADDRESS = deployment.EnergyToken;
 
 
 const app = express();
-	
+
+
 // Redis client
 export const redisClient = createClient({
-	url: 'redis://redis:6379'
+	url: REDIS_URL
 });
 
 redisClient.on('error', (err) => console.error('Redis error:', err));
 redisClient.on('connect', () => console.log('✅ Redis connected'));
 
-
-// config 
-const PORT = process.env.PORT || 3000;
-const url = process.env.INFLUXDB_URL;
-const token = process.env.INFLUXDB_TOKEN;
-const org = process.env.INFLUXDB_ORG;
-const bucket = process.env.INFLUXDB_BUCKET;
 
 // Validate InfluxDB config
 if (!url || !token || !org || !bucket) {

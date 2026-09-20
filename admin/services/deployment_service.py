@@ -1,7 +1,7 @@
 import subprocess
 import sys
- 
- 
+from core.config import settings
+
 class DeploymentApplication:
  
     def __init__(self):
@@ -24,7 +24,7 @@ class DockerManager:
     IMAGE_NAME = "hct-202520-202610-cis-49xx-capstone-project_household-simulator:latest"
     NETWORK_NAME = "hct-202520-202610-cis-49xx-capstone-project_relayer-simulator-network"
     DOCKERFILE_PATH = "./simulator/dev.dockerfile"
-    DEFAULT_RELAYER = "http://relayer:3000/energy"
+    DEFAULT_RELAYER = f"{settings.RELAYER_URL}/energy"
  
     def _run(self, cmd, description):
         print(f">>> {description} ...")

@@ -1,59 +1,61 @@
 import { createRouter, createWebHistory  } from '@ionic/vue-router';
 import { RouteRecordRaw } from 'vue-router';
 
+import HomePage from '@/views/HomePage.vue';
+import LoginPage from '@/views/LoginPage.vue';
+import EnergyForcast from '@/views/EnergyForcast.vue';
+import AIRecommendations from '@/views/AIRecommendations.vue';
+import RankingPage from '@/views/RankingPage.vue';
+import TabsPage from '@/components/TabsPage.vue';
+import { registerAuthGuard } from './guards';
+
 const routes: Array<RouteRecordRaw> = [
 	{
 		path: '/',
-		redirect: '/login'
+		redirect: '/home',
 	},
 	{
 		path: '/login',
 		name: 'Login',
-		component: () => import('@/views/LoginPage.vue')
+		component: LoginPage,
+		meta: { requiresAuth: false },
 	},
 	{
-		path: '/ranking',
-		name: 'Ranking',
-		meta : { requiresAuth: true },
-		component: () => import('@/views/RankingPage.vue')
+		path: '/',
+		component: TabsPage,
+		children: [
+			{
+				path: '',
+				redirect: '/home',
+			},
+			{
+				path: 'home',
+				name: 'Home',
+				component: HomePage,
+			},
+			{
+				path: 'ai',
+				component: AIRecommendations,
+			},
+			{
+				path: 'ranking',
+				component: RankingPage,
+			},
+			{
+				path: 'forecast',
+				component: EnergyForcast,
+			}
+		],
 	},
-	{
-		path: '/home',
-		name: 'Home',
-		component: () => import('@/views/HomePage.vue'),
-		meta: { requiresAuth: true }
-	},
-	{
-		path: '/ai-recommendation',
-		name: 'AIRecommendation',
-		meta : { requiresAuth: true },
-		component: () => import('@/views/AI-Recommendations.vue')
-	},
-	{
-		path: '/energy-forcast',
-		name: 'EnergyForcast',
-		meta : { requiresAuth: true },
-		component: () => import('@/views/EnergyForcast.vue')
-	}
 ];
 
 const router = createRouter({
-  history: createWebHistory (import.meta.env.BASE_URL),
-  routes
+	history: createWebHistory(import.meta.env.BASE_URL),
+	routes,
 });
 
-// Navigation guard for authentication
-router.beforeEach((to, from, next) => {
-  const user = localStorage.getItem('user');
-
-  if (to.meta.requiresAuth && !user) {
-    next({ name: 'Login', replace: true }); // replace clears history stack
-  } else if (to.name === 'Login' && user) {
-    next({ name: 'Home', replace: true });
-  } else {
-    next();
-  }
-});
+registerAuthGuard(router);
 
 
 export default router;
+

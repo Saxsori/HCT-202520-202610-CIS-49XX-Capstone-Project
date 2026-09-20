@@ -1,7 +1,7 @@
 const express = require("express")
 const http = require("http")
 const { Server } = require("socket.io")
-
+const RELAYER_URL = import.meta.env.VITE_RELAYER_URL
 const app = express()
 const server = http.createServer(app)
 
@@ -31,5 +31,5 @@ io.on("connection", (socket) => {
 })
 
 server.listen(3000, () => {
-  console.log("Socket server running on http://localhost:3000")
+  console.log(`Socket server running on \`${RELAYER_URL}\``)
 })

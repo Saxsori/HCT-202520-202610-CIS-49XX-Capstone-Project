@@ -12,16 +12,20 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "^8.0.0",
     "@capacitor/app": "^8.1.1",
-    "@capacitor/core": "^8.5.1",
+    "@capacitor/core": "^8.5.2",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/keyboard": "^8.0.5",
+    "@capacitor/preferences": "^8.0.1",
     "@capacitor/status-bar": "^8.0.3",
     "@ionic/vue": "^9.0.3",
     "@ionic/vue-router": "^9.0.3",
     "@walletconnect/ethereum-provider": "^2.23.10",
+    "axios": "^1.20.0",
     "chart.js": "^4.5.1",
-    "ethers": "^6.17.0",
+    "chartjs-plugin-datalabels": "^2.2.0",
+    "ethers": "^6.16.0",
     "ionicons": "^8.1.0",
     "socket.io-client": "^4.8.3",
     "vue": "^3.5.42",
@@ -31,7 +35,7 @@
     "web3-eth-contract": "^4.7.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.5.1",
+    "@capacitor/cli": "^8.5.2",
     "@types/node": "^25.9.6",
     "@types/web3": "^1.0.20",
     "@vitejs/plugin-legacy": "^8.2.3",

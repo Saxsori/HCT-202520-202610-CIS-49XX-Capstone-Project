@@ -11,7 +11,7 @@ const pbalance = ref<string>('0');
 const ebalance = ref<string>('0');
 const loading = ref(false);
 const error = ref<string | null>(null);
-const RPC_URL = 'http://127.0.0.1:8545';
+const ETHEREUM_RPC_URL = 'http://127.0.0.1:8545';
 
 export function useTokensBalance() {
 	loading.value = true;
@@ -22,7 +22,7 @@ export function useTokensBalance() {
 		console.log(`Fetched wallet address for household ${householdId}: ${address}`);
 		
         try {
-            const provider = new ethers.JsonRpcProvider(RPC_URL);
+            const provider = new ethers.JsonRpcProvider(ETHEREUM_RPC_URL);
             const contract = new ethers.Contract(deployment.PaymentToken, PaymentTokenAbi.abi, provider);
 
             const [rawBalance, decimals] = await Promise.all([
@@ -46,7 +46,7 @@ export function useTokensBalance() {
 		console.log(`Fetched wallet address for household ${householdId}: ${address}`);
 
 		try {
-			const provider = new ethers.JsonRpcProvider(RPC_URL);
+			const provider = new ethers.JsonRpcProvider(ETHEREUM_RPC_URL);
 			const contract = new ethers.Contract(deployment.EnergyToken, EnergyTokenAbi.abi, provider);
 
 			const [rawBalance, decimals] = await Promise.all([

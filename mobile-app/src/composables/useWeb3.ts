@@ -39,7 +39,7 @@ export function useEnergySettlement() {
   // Initialize provider and contract
   const initProvider = () => {
     try {
-      provider = new ethers.JsonRpcProvider('http://localhost:8545');
+      provider = new ethers.JsonRpcProvider(import.meta.env.VITE_RPC_URL);
       contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, provider);
       return true;
     } catch (err) {

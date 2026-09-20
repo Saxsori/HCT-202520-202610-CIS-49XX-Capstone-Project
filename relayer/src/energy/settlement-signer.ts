@@ -1,9 +1,8 @@
 import { ethers } from 'ethers';
 import deployment from '../contracts/contract-address.json';
 import { encodeTransfers } from './commitment-algo';
-import { paymentContractReader, tokenContractReader, settlementContractWritter, provider } from './claim-utils';
+import { paymentContractReader, tokenContractReader, settlementContractWritter } from './claim-utils';
 import { ResolvedMatch, TradeMatchWithAddress } from '../types/trade-match.types';
-import { redisClient } from '..';
 
 
 

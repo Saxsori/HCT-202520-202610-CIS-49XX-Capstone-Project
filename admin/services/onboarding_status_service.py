@@ -4,15 +4,12 @@ from schemas import wallet
 import data.models as models
 from web3 import Web3
 from datetime import datetime
-import os
 import json
+from core.config import settings
 
 
-RPC_URL = os.getenv("RPC_URL")
-DEPLOYER_PRIVATE_KEY = os.getenv("DEPLOYER_PRIVATE_KEY")
-
-w3 = Web3(Web3.HTTPProvider(RPC_URL))
-deployer_account = w3.eth.account.from_key(DEPLOYER_PRIVATE_KEY)
+w3 = Web3(Web3.HTTPProvider(settings.ETHEREUM_RPC_URL))
+deployer_account = w3.eth.account.from_key(settings.DEPLOYER_PRIVATE_KEY)
 deployment = json.load(open("./contracts/contract-address.json"))
 payment_token_abi = json.load(open("./contracts/PaymentToken.json"))["abi"]
 payment_token = w3.eth.contract(

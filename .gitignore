@@ -2,3 +2,4 @@ venv/
 .env
 contracts/
 outputs/
+__pycache__

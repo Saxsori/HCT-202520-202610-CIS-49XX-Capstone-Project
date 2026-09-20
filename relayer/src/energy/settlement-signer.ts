@@ -5,8 +5,9 @@ import { encodeTransfers } from './commitment-algo';
 
 const CONTRACT_ADDRESS = deployment.EnergySettlement;
 
-const provider = new ethers.JsonRpcProvider('http://hardhat:8545');
-const privateKey = "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba"; // Ensure this is securely stored in environment variables
+const providerUrl = process.env.RPC_URL!
+const provider = new ethers.JsonRpcProvider(providerUrl);
+const privateKey = process.env.DEPLOYER_PRIVATE_KEY!; // Ensure this is securely stored in environment variables
 
 const wallet = new ethers.Wallet(privateKey, provider);
 const contract = new ethers.Contract(CONTRACT_ADDRESS, EnergySettlementAbi.abi, wallet);

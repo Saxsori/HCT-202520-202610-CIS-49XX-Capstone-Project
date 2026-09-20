@@ -11,7 +11,7 @@ services:
     networks:
       - dapp-network
     environment:
-      - NODE_ENV=development
+      - NODE_ENV=${NODE_ENV}
     volumes:
       - ./block-chain:/app
       - /app/node_modules
@@ -30,7 +30,7 @@ services:
     networks:
       - dapp-network
     environment:
-      - NODE_ENV=development
+      - NODE_ENV=${NODE_ENV}
     volumes:
       - ./block-chain:/app
       - ./mobile-app/src/contracts:/app/outputs/mobile
@@ -61,8 +61,13 @@ services:
       - ./mobile-app:/app
       - /app/node_modules
     environment:
-      - VITE_HARDHAT_URL=http://hardhat:8545
-      - CHOKIDAR_USEPOLLING=true
+      - CHOKIDAR_USEPOLLING=${CHOKIDAR_USEPOLLING}
+      - VITE_API_BASE_URL=${VITE_API_BASE_URL}
+      - VITE_RPC_URL=${VITE_RPC_URL}
+      - VITE_RELAYER_URL=${VITE_RELAYER_URL}
+      - VITE_ACCESS_TOKEN_KEY=${VITE_ACCESS_TOKEN_KEY}
+      - VITE_REFRESH_TOKEN_KEY=${VITE_REFRESH_TOKEN_KEY}
+      - VITE_RPC_HOST=${VITE_RPC_HOST}
     restart: always
   
   influxdb:
@@ -70,12 +75,12 @@ services:
     ports:
       - "8086:8086"
     environment:
-      - DOCKER_INFLUXDB_INIT_MODE=setup
-      - DOCKER_INFLUXDB_INIT_USERNAME=myuser
-      - DOCKER_INFLUXDB_INIT_PASSWORD=mypassword
-      - DOCKER_INFLUXDB_INIT_ORG=myorg
-      - DOCKER_INFLUXDB_INIT_BUCKET=mybucket
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=mytoken123
+      - DOCKER_INFLUXDB_INIT_MODE=${INFLUXDB_MODE}
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUXDB_USERNAME}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASSWORD}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_ADMIN_TOKEN}
     healthcheck:
       test: ["CMD", "influx", "ping", "--host", "http://localhost:8086"]
       interval: 10s
@@ -105,11 +110,14 @@ services:
       deploy:
         condition: service_completed_successfully
     environment:
-      - NODE_ENV=development
-      - INFLUXDB_URL=http://influxdb:8086
-      - INFLUXDB_TOKEN=mytoken123
-      - INFLUXDB_ORG=myorg
-      - INFLUXDB_BUCKET=mybucket
+      - NODE_ENV=${NODE_ENV}
+      - INFLUXDB_URL=${INFLUXDB_URL}
+      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN}
+      - INFLUXDB_ORG=${INFLUXDB_ORG}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET}
+      - RPC_URL=${RPC_URL}
+      - DEPLOYER_PRIVATE_KEY=${DEPLOYER_PRIVATE_KEY}
+      - REDIS_URL=${REDIS_URL}
     volumes:
       - ./relayer:/app          
       - /app/node_modules             
@@ -119,8 +127,16 @@ services:
     build: 
       context: ./admin
       dockerfile: dev.dockerfile
-    env_file:
-      - .env
+    environment:
+      - ADMIN_USERNAME=${ADMIN_USERNAME}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - DATABASE_URL=${DATABASE_URL}
+      - SECRET_KEY=${SECRET_KEY}
+      - ALGORITHM=${ALGORITHM}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
+      - REFRESH_TOKEN_EXPIRE_DAYS=${REFRESH_TOKEN_EXPIRE_DAYS}
+      - ENVIRONMENT=${ENVIRONMENT}
+      - RELAYER_URL=${RELAYER_URL}
     ports:
       - "8000:8000"
     volumes:
@@ -163,12 +179,12 @@ services:
       redis:
         condition: service_started
     environment:
-      - INFLUXDB_URL=http://influxdb:8086
-      - INFLUXDB_TOKEN=mytoken123
-      - INFLUXDB_ORG=myorg
-      - INFLUXDB_BUCKET=mybucket
-      - REDIS_URL=redis://redis:6379/0
-      - PYTHONPATH=/app                  
+      - INFLUXDB_URL=${INFLUXDB_URL}
+      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN}
+      - INFLUXDB_ORG=${INFLUXDB_ORG}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET}
+      - REDIS_URL=${REDIS_URL}
+      - PYTHONPATH=/app       
     volumes:
     - ./energy-forecast:/app   
     restart: always
@@ -180,7 +196,7 @@ services:
     volumes:
       - sqlite_data:/data
     environment:
-      - SQLITE_DATABASE=/data/households.db
+      - SQLITE_DATABASE=${SQLITE_DATABASE}
     restart: always
     depends_on:
       - admin-dash

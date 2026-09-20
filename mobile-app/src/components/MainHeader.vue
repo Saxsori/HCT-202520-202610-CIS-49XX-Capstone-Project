@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { IonHeader, IonToolbar, IonTitle } from '@ionic/vue';
+import { IonHeader, IonToolbar, IonTitle, IonButton, IonIcon } from '@ionic/vue';
 import { useRouter } from 'vue-router';
 import { useAuth } from '@/composables/useAuth';
 import { logOutOutline } from 'ionicons/icons';

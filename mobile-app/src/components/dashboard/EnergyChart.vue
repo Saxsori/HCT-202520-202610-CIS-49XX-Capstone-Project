@@ -26,7 +26,7 @@ ChartJS.register(Title, Tooltip, Legend, LineElement, Filler, CategoryScale, Lin
 const { user } = useAuth();
 const householdId = ref(user?.value?.household_id || '');
 
-const { latestData } = useHouseholdWebSocket(householdId.value, 'http://localhost:3000')
+const { latestData } = useHouseholdWebSocket(householdId.value, import.meta.env.VITE_RELAYER_URL!);
 
 
 const labels = ref<string[]>([]);

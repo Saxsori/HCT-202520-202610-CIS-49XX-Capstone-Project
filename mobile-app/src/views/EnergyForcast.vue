@@ -243,7 +243,6 @@ import {
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 
 import { Bar } from 'vue-chartjs';
-
 import { getCssVar } from '@/utils/theme';
 
 

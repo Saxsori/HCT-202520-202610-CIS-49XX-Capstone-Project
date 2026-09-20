@@ -164,7 +164,7 @@ services:
     volumes:
       - sqlite_data:/data
     environment:
-      - SQLITE_DATABASE=/data/households.db
+      - SQLITE_DATABASE=${SQLITE_DATABASE}
     restart: always
     depends_on:
       - admin-dash

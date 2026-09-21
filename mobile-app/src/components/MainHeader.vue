@@ -62,7 +62,7 @@ const props = defineProps<{
 }>();
 const householdId = computed(() => user.value?.household_id || '');
 const { checkAllowance } = useOnboarding();
-const { pbalance, ebalance, loading, errorBalance, fetchPaymentTokenBalanceByHouseholdId, fetchEnergyTokenBalanceByHousholdId } = useTokensBalance();
+const { pbalance, ebalance, loading, errorBalance, refreshBalances } = useTokensBalance();
 const { isConnected } = useWallet();
 console.log('HomePage.vue - balance:', pbalance.value, 'loading:', loading.value);
 
@@ -83,17 +83,21 @@ onMounted(async () => {
 	menuController.enable(true, 'settingsMenu');
 });
 
-watch(isConnected, async (connected) => {
-	if (connected) {
-		console.log('Wallet connected, fetching balances...');
-		const { paymentTokenApproved, energyTokenApproved } = await checkAllowance();
-		console.log('Payment Token Approved:', paymentTokenApproved, 'Energy Token Approved:', energyTokenApproved);
-		await Promise.all([
-			fetchPaymentTokenBalanceByHouseholdId(householdId.value),
-			fetchEnergyTokenBalanceByHousholdId(householdId.value)
-		]);
-	}
-}, { immediate: true });
+
+
+watch(
+	[isConnected, householdId],
+	async ([connected, id]) => {
+		if (!connected || !id) return;
+		try {
+			await checkAllowance();
+			await refreshBalances(id);
+		} catch (e) {
+			console.error(e);
+		}
+	},
+	{ immediate: true }
+);
 
 </script>
 

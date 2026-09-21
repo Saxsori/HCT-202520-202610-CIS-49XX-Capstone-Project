@@ -7,7 +7,7 @@
 	<ion-item button @click="handleLink" :disabled="linking || isWalletLinked" v-else>
 		<ion-icon :icon="walletOutline" slot="start" />
 			<ion-label>
-				{{ linking ? 'Linking...' : 'Link to my household' }}
+				{{ buttonLabel }}
 				<p class="address-hint">{{ shortAddress }}</p>
 			</ion-label>
 		<ion-spinner v-if="linking" slot="end" name="dots" />
@@ -25,10 +25,13 @@ import { IonItem, IonIcon, IonLabel, IonSpinner } from '@ionic/vue';
 import { toastController } from '@ionic/vue';
 
 
+import { useTokensBalance } from '../composables/useTokensBalance';
+
 const { address, isConnected, connect, getSigner } = useWallet();
-const { linkHousehold, getWalletAddressbyHousehold} = useHouseholdWalletLink();
+const { linkHousehold, getWalletAddressbyHousehold } = useHouseholdWalletLink();
 const { approveTokensForTrading } = useOnboarding();
 const { user } = useAuth();
+const { refreshBalances } = useTokensBalance();
 
 const linking = ref(false);
 const loadingLinked = ref(true);
@@ -94,6 +97,8 @@ function friendlyError(err: any) {
 async function handleConnect() {
 	try {
 		await connect();
+		// emit an event or call a function to refresh balances after connecting
+		// Example: emit('wallet-connected');
     } catch (err) {
 		await toastMessage(friendlyError(err)); 
     }
@@ -104,15 +109,23 @@ async function handleConnect() {
 
 async function handleLink() {
 	if (!householdId.value || !address.value || linking.value) return;
-	linking.value = true;
-	try {
-		const wallet = await linkHousehold(householdId.value);
-		linkedWalletAddress.value = wallet.wallet_address; // update local state
-		await toastMessage('Wallet linked.');
-	} catch (err) {
-		await toastMessage(friendlyError(err));
-	} finally {
-		linking.value = false;
-	}
+    linking.value = true;
+    try {
+        const wallet = await linkHousehold(householdId.value);
+		if (wallet && wallet.wallet_address) {
+			console.log(`Wallet linked successfully: ${wallet.wallet_address}`);
+			await toastMessage('Wallet linked.');
+			if (!isConnected.value) {
+				await connect();
+			}
+			await approveTokensForTrading();
+			await refreshBalances(householdId.value);
+		}
+        await toastMessage('Wallet linked successfully!');
+    } catch (err: any) {
+        await toastMessage(`Linking failed: ${err.message}`);
+    } finally {
+        linking.value = false;
+    }
 }
 </script>

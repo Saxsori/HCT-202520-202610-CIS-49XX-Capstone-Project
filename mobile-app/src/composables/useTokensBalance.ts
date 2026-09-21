@@ -7,11 +7,11 @@ import { useHouseholdWalletLink } from './useHouseholdWalletLink';
 
 const { getWalletAddressbyHousehold } = useHouseholdWalletLink();
 
-const pbalance = ref<string>('0');
-const ebalance = ref<string>('0');
+const pbalance = ref<string | null>(null);
+const ebalance = ref<string | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
-const ETHEREUM_RPC_URL = 'http://127.0.0.1:8545';
+const ETHEREUM_RPC_URL = import.meta.env.VITE_ETHEREUM_RPC_URL;
 
 export function useTokensBalance() {
 	loading.value = true;
@@ -65,5 +65,27 @@ export function useTokensBalance() {
 		}
 	}
 
-    return {pbalance, ebalance, loading, errorBalance : error , fetchPaymentTokenBalanceByHouseholdId, fetchEnergyTokenBalanceByHousholdId };
+
+	async function refreshBalances(householdId: string) {
+		if (!householdId) return;
+		loading.value = true;
+		error.value = null;
+		try {
+			await Promise.all([
+				fetchPaymentTokenBalanceByHouseholdId(householdId),
+				fetchEnergyTokenBalanceByHousholdId(householdId),
+			]);
+		} catch (e: any) {
+			error.value = e?.message ?? 'Failed to load balances';
+		} finally {
+			loading.value = false;
+		}
+	}
+
+	function resetBalances() {
+		pbalance.value = null;
+		ebalance.value = null;
+	}
+
+    return {pbalance, ebalance, refreshBalances, resetBalances, loading, errorBalance : error , fetchPaymentTokenBalanceByHouseholdId, fetchEnergyTokenBalanceByHousholdId };
 }

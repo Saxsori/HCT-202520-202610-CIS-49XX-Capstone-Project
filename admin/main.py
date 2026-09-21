@@ -7,7 +7,7 @@ from routers import home, households, wallet, users, dashboard, auth
 from fastapi.staticfiles import StaticFiles
 from core.admin_guard import AdminAuthRedirect
 from fastapi.responses import RedirectResponse
-
+from core.config import settings
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -15,7 +15,7 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8100", "http://localhost:8080", "http://localhost:3000", "http://localhost:5173"],
+    allow_origins=[settings.VITE_URL, settings.IONIC_URL, settings.WEB_SQLITE_URL, settings.RELAYER_URL],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

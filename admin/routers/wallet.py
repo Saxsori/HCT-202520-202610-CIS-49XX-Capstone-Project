@@ -20,7 +20,7 @@ def get_onboarding_status_service(db: Session = Depends(get_db)) -> OnboardingSt
 	return OnboardingStatusService(OnboardingStatusRepository(db))
 
 
-@router.post("/wallet/connect", status_code=status.HTTP_201_CREATED)
+@router.post("/api/wallet/connect", status_code=status.HTTP_201_CREATED)
 def connect_wallet(wallet: schemas.WalletCreate, wallet_service: WalletService = Depends(get_wallet_service), onboarding_status_service: OnboardingStatusService = Depends(get_onboarding_status_service)):
 	logger.info(f"Attempting to connect wallet: {wallet.address} for household: {wallet.householdId}, signature: {wallet.signature}	")
 	try:
@@ -36,7 +36,8 @@ def connect_wallet(wallet: schemas.WalletCreate, wallet_service: WalletService =
 	return saved_wallet
 
 
-@router.delete("/wallet/disconnect/{household_id}", status_code=status.HTTP_200_OK)
+
+@router.delete("/api/wallet/disconnect/{household_id}", status_code=status.HTTP_200_OK)
 def disconnect_wallet(household_id: str, service: WalletService = Depends(get_wallet_service)):
 	logger.info(f"Attempting to disconnect wallet for household: {household_id}")
 	success = service.disconnect_wallet(household_id)
@@ -46,7 +47,8 @@ def disconnect_wallet(household_id: str, service: WalletService = Depends(get_wa
 	return {"detail": "Wallet disconnected successfully"}
 
 
-@router.get("/wallet/{household_id}", response_model=schemas.WalletUser, status_code=status.HTTP_200_OK)
+
+@router.get("/api/wallet/{household_id}", response_model=schemas.WalletUser, status_code=status.HTTP_200_OK)
 def get_wallet(household_id: str, service: WalletService = Depends(get_wallet_service)):
 	logger.info(f"Fetching wallet for household: {household_id}")
 	wallet = service.get_wallet_by_household_id(household_id)
@@ -56,7 +58,8 @@ def get_wallet(household_id: str, service: WalletService = Depends(get_wallet_se
 	return wallet
 
 
-@router.get("/wallet/address/{wallet_address}", response_model=schemas.WalletUser, status_code=status.HTTP_200_OK)
+
+@router.get("/api/wallet/address/{wallet_address}", response_model=schemas.WalletUser, status_code=status.HTTP_200_OK)
 def get_wallet_by_address(wallet_address: str, service: WalletService = Depends(get_wallet_service)):
 	logger.info(f"Fetching wallet for address: {wallet_address}")
 	wallet = service.get_wallet_by_address(wallet_address)

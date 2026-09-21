@@ -4,6 +4,8 @@ import data.models as models
 from eth_account import Account
 from eth_account.messages import encode_defunct
 import logging
+from core.config import settings
+
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -17,7 +19,8 @@ class WalletService:
 			raise ValueError("Household ID already has a connected wallet")
 		if self.wallet_repository.get_by_wallet_address(wallet.address):
 			raise ValueError("Wallet address already connected")
-		message = f"Link wallet to household {wallet.householdId}"
+		message = settings.WALLET_SIGNATURE_MESSAGE + f" for household {wallet.householdId}"
+		
 		# change msg to hex 
 		# message = message.encode('utf-8').hex()
 		logger.info(f"Verifying signature for wallet: {wallet.address} and household: {wallet.householdId}")

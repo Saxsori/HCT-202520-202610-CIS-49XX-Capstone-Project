@@ -24,7 +24,7 @@ class DockerManager:
     IMAGE_NAME = "hct-202520-202610-cis-49xx-capstone-project_household-simulator:latest"
     NETWORK_NAME = "hct-202520-202610-cis-49xx-capstone-project_relayer-simulator-network"
     DOCKERFILE_PATH = "./simulator/dev.dockerfile"
-    DEFAULT_RELAYER = f"{settings.RELAYER_URL}/energy"
+    DEFAULT_RELAYER = f"{settings.RELAYER_URL_DOCKER}/energy"
  
     def _run(self, cmd, description):
         print(f">>> {description} ...")
@@ -36,7 +36,6 @@ class DockerManager:
  
         return result.stdout
  
-    # ---------- Image ----------
     def build_image(self):
         check = subprocess.run(
             f"docker image inspect {self.IMAGE_NAME} >/dev/null 2>&1",
@@ -52,7 +51,6 @@ class DockerManager:
             "Build Docker image",
         )
  
-    # ---------- Network ----------
     def create_network(self):
         check = subprocess.run(
             f"docker network inspect {self.NETWORK_NAME} >/dev/null 2>&1",
@@ -68,7 +66,6 @@ class DockerManager:
             "Create Docker network",
         )
  
-    # ---------- Container ----------
     def run_container(self, household_id, household_type, relayer_url, interval):
         container_name = f"sim_household_{household_id}"
  
@@ -90,7 +87,7 @@ class DockerManager:
             "-e",
             f"HOUSEHOLD_TYPE={household_type}",
             "-e",
-            f"RELAYER_URL={relayer_url}",
+            f"RELAYER_URL_DOCKER={relayer_url}",
             "-e",
             f"SEND_INTERVAL_SECONDS={interval}",
             self.IMAGE_NAME,

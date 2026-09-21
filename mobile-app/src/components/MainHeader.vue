@@ -45,11 +45,11 @@
 <script setup lang="ts">
 import { IonContent, IonMenu, IonHeader, IonToolbar, IonTitle, IonButton, IonIcon, IonList, IonItem, IonLabel } from '@ionic/vue';
 import { useRouter } from 'vue-router';
-import { watch , onMounted} from 'vue'
+import { watch , onMounted, computed } from 'vue'
 import { useAuth } from '@/composables/useAuth';
 import { logOutOutline, settingsOutline } from 'ionicons/icons';
 import { menuController } from '@ionic/vue'
-import WalletConnectButton from '@/component/WalletConnectButton.vue'
+import WalletConnectButton from '@/components/WalletConnectButton.vue'
 import { useTokensBalance } from '../composables/useTokensBalance';
 import { useOnboarding } from '../composables/useOnboarding';
 import { useWallet } from '../composables/useWallet';
@@ -60,7 +60,7 @@ const router = useRouter();
 const props = defineProps<{
 	headerTitle?: string;
 }>();
-const householdId = user.value?.household_id || '';
+const householdId = computed(() => user.value?.household_id || '');
 const { checkAllowance } = useOnboarding();
 const { pbalance, ebalance, loading, errorBalance, fetchPaymentTokenBalanceByHouseholdId, fetchEnergyTokenBalanceByHousholdId } = useTokensBalance();
 const { isConnected } = useWallet();
@@ -74,22 +74,25 @@ async function onLogout() {
 }
 
 async function openSettings() {
-  console.log('openSettings called');
-  await menuController.open('settingsMenu');
+	console.log('openSettings called');
+	await menuController.open('settingsMenu');
 }
 
 onMounted(async () => {
+	console.log('onMounted called');
 	menuController.enable(true, 'settingsMenu');
 });
 
 watch(isConnected, async (connected) => {
-  if (connected) {
-	console.log('Wallet connected, fetching balances...');
-	const { paymentTokenApproved, energyTokenApproved } = await checkAllowance();
-	console.log('Payment Token Approved:', paymentTokenApproved, 'Energy Token Approved:', energyTokenApproved);
-	await fetchPaymentTokenBalanceByHouseholdId(householdId);
-	await fetchEnergyTokenBalanceByHousholdId(householdId);
-  }
+	if (connected) {
+		console.log('Wallet connected, fetching balances...');
+		const { paymentTokenApproved, energyTokenApproved } = await checkAllowance();
+		console.log('Payment Token Approved:', paymentTokenApproved, 'Energy Token Approved:', energyTokenApproved);
+		await Promise.all([
+			fetchPaymentTokenBalanceByHouseholdId(householdId.value),
+			fetchEnergyTokenBalanceByHousholdId(householdId.value)
+		]);
+	}
 }, { immediate: true });
 
 </script>

@@ -11,9 +11,14 @@ class Settings(BaseSettings):
 	ACCESS_TOKEN_EXPIRE_MINUTES: int
 	REFRESH_TOKEN_EXPIRE_DAYS: int
 	ENVIRONMENT: str
-	RELAYER_URL: str
+	RELAYER_URL_DOCKER: str
 	DEPLOYER_PRIVATE_KEY: str
 	ETHEREUM_RPC_URL: str
+	WALLET_SIGNATURE_MESSAGE: str
+	VITE_URL: str
+	IONIC_URL: str
+	WEB_SQLITE_URL: str
+	RELAYER_URL: str
 
 	class Config:
 		env_file = f"{BASE_DIR}/.env"

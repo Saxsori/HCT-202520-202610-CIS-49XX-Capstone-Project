@@ -51,7 +51,7 @@ export async function resolveHouseholdIdToAddress(householdId: string): Promise<
 	});
 
 	try {
-		const response = await axiosInstance.get(`/wallet/${householdId}`);
+		const response = await axiosInstance.get(`/api/wallet/${householdId}`);
 		if (response.status === 200 && response.data) {
 			return response.data as WalletUser;
 		} else {
@@ -75,7 +75,7 @@ export async function reverseResolveHouseholdId(walletAddress: string): Promise<
 	});
 
 	try {
-		const response = await axiosInstance.get(`/wallet/address/${walletAddress}`);
+		const response = await axiosInstance.get(`/api/wallet/address/${walletAddress}`);
 		if (response.status === 200 && response.data) {
 			return response.data as WalletUser;
 		} else {

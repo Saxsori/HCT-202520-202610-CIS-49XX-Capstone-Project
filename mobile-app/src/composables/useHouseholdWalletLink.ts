@@ -9,11 +9,13 @@ type WalletUser = {
 	wallet_address: string;
 	household_id: string;
 };
+const VITE_API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+const VITE_WALLET_SIGNATURE_MESSAGE = import.meta.env.VITE_WALLET_SIGNATURE_MESSAGE;
 export function useHouseholdWalletLink() {
     const { address, getSigner } = useWallet();
 
 	async function getWalletAddressbyHousehold(householdId: string) {
-		const res = await fetch(`http://localhost:8000/wallet/${householdId}`, {
+		const res = await fetch(`${VITE_API_BASE_URL}/wallet/${householdId}`, {
 			method: 'GET',
 		});
 
@@ -31,11 +33,12 @@ export function useHouseholdWalletLink() {
 
     async function linkHousehold(householdId: string) : Promise<WalletUser> {
         const signer = await getSigner();
-        const message = `Link wallet to household ${householdId}`;
+        const message = VITE_WALLET_SIGNATURE_MESSAGE + ` for household ${householdId}`;
         const signature = await signer.signMessage(message);
     	console.log('Signature received:', signature)
+		console.log(`Message: ${message}`);
 
-        const res = await fetch('http://localhost:8000/wallet/connect', {
+        const res = await fetch(`${VITE_API_BASE_URL}/wallet/connect`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -58,7 +61,7 @@ export function useHouseholdWalletLink() {
     }
 
 	async function unlinkHousehold(householdId: string) {
-		const res = await fetch(`http://localhost:8000/wallet/disconnect/${householdId}`, {
+		const res = await fetch(`${VITE_API_BASE_URL}/wallet/disconnect/${householdId}`, {
 			method: 'DELETE',
 		});
 

@@ -35,6 +35,8 @@ export async function simpleGreedyMatch(
 	resolveId: (id: string) => Promise<WalletUser> = resolveHouseholdIdToAddress
 ): Promise<ResolvedMatch[]> {
 
+	// Calculate total surplus and total deficit to determine the clearing price
+	// totalSurplus is the sum of all surplus amounts, and totalDeficit is the sum of all deficit amounts.
     const totalSurplus = surplus.reduce((acc, curr) => acc + curr.amount, 0);
 	const totalDeficit = deficit.reduce((acc, curr) => acc + curr.amount, 0);
 	const clearingPrice = calculateClearingPrice(totalSurplus, totalDeficit);
@@ -47,6 +49,8 @@ export async function simpleGreedyMatch(
 	const deficitClone = deficit.map(d => ({ ...d }));
 
     while (s < surplusClone.length && d < deficitClone.length) {
+		// Determine the amount to trade between the current surplus and deficit households
+		// The trade amount is the minimum of the available surplus and the required deficit.
         const tradeAmount = Math.min(surplusClone[s].amount, deficitClone[d].amount);
 		// We create a match object that indicates which household is supplying energy (from) and which household is consuming energy (to), 
 		// along with the amount of energy being traded.

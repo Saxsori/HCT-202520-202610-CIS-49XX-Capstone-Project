@@ -1,24 +1,20 @@
 <template>
-  <ion-header :translucent="false">
-    <ion-toolbar>
-      <ion-title class="header-title">
-        <span class="title-text">{{ props.headerTitle }}</span>
-        <span class="live-badge">
-          <span class="live-dot"/>
-          {{ user?.household_id }} · Live
-        </span>
-      </ion-title>
+	<ion-header :translucent="false">
+		<ion-toolbar>
+			<ion-title class="header-title">
+				<span class="title-text">{{ props.headerTitle }}</span>
+				<span class="live-badge">
+					<span class="live-dot"/>
+					{{ user?.household_id }} · Live
+				</span>
+			</ion-title>
+			<ion-button slot="end" fill="clear" @click="openSettings">
+				<ion-icon :icon="settingsOutline" />
+			</ion-button>
+		</ion-toolbar>
+	</ion-header>
 
-		<!-- <ion-button slot="end" fill="clear" color="medium" @click="onLogout">
-			<ion-icon :icon="logOutOutline" slot="icon-only" />
-		</ion-button> -->
-		<ion-button slot="end" fill="clear" @click="openSettings">
-			<ion-icon :icon="settingsOutline" />
-		</ion-button>
-    </ion-toolbar>
-  </ion-header>
-
-<ion-menu side="end" menu-id="settingsMenu" content-id="main-content" type="overlay" :swipe-gesture="false">
+	<ion-menu side="end" menu-id="settingsMenu" content-id="main-content" type="overlay" :swipe-gesture="false">
 		<ion-header>
 			<ion-toolbar>
 				<ion-title>Settings</ion-title>
@@ -47,7 +43,7 @@
 </template>
 
 <script setup lang="ts">
-import { IonContent, IonMenu, IonHeader, IonToolbar, IonTitle, IonButton, IonButtons, IonIcon, IonList, IonItem, IonLabel } from '@ionic/vue';
+import { IonContent, IonMenu, IonHeader, IonToolbar, IonTitle, IonButton, IonIcon, IonList, IonItem, IonLabel } from '@ionic/vue';
 import { useRouter } from 'vue-router';
 import { watch , onMounted} from 'vue'
 import { useAuth } from '@/composables/useAuth';
@@ -58,12 +54,18 @@ import { useTokensBalance } from '../composables/useTokensBalance';
 import { useOnboarding } from '../composables/useOnboarding';
 import { useWallet } from '../composables/useWallet';
 
+
 const { user, logout } = useAuth();
 const router = useRouter();
-
 const props = defineProps<{
 	headerTitle?: string;
 }>();
+const householdId = user.value?.household_id || '';
+const { checkAllowance } = useOnboarding();
+const { pbalance, ebalance, loading, errorBalance, fetchPaymentTokenBalanceByHouseholdId, fetchEnergyTokenBalanceByHousholdId } = useTokensBalance();
+const { isConnected } = useWallet();
+console.log('HomePage.vue - balance:', pbalance.value, 'loading:', loading.value);
+
 
 async function onLogout() {
 	await menuController.close('settingsMenu')
@@ -71,22 +73,10 @@ async function onLogout() {
 	router.push('/login');
 }
 
-const householdId = user.value?.household_id || '';
-
-const { checkAllowance } = useOnboarding();
-
-const { pbalance, ebalance, loading, errorBalance, fetchPaymentTokenBalanceByHouseholdId, fetchEnergyTokenBalanceByHousholdId } = useTokensBalance();
-console.log('HomePage.vue - balance:', pbalance.value, 'loading:', loading.value);
-
-const { isConnected } = useWallet();
-
-
-
 async function openSettings() {
   console.log('openSettings called');
   await menuController.open('settingsMenu');
 }
-
 
 onMounted(async () => {
 	menuController.enable(true, 'settingsMenu');
@@ -101,6 +91,7 @@ watch(isConnected, async (connected) => {
 	await fetchEnergyTokenBalanceByHousholdId(householdId);
   }
 }, { immediate: true });
+
 </script>
 
 <style scoped>

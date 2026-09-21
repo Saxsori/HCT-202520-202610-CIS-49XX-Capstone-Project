@@ -69,6 +69,7 @@ export async function runMatchingEngine() {
 			    // We'll store them in a temporary store (e.g., another Redis list or in-memory array).
 			    await storeMatchesForBatching(result);
 			}
+			// it will wait for 15 seconds before the next run to avoid overwhelming the system and to allow for new data to come in.
 			const elapsed = Date.now() - startTime;
 			const delay = Math.max(0, 15000 - elapsed);
 			await new Promise(resolve => setTimeout(resolve, delay));

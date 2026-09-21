@@ -63,16 +63,11 @@ app.post('/energy', async (req: Request, res: Response) => {
 	try {
 		const update: EnergyUpdate = req.body;
 
-		// Validate required fields (allowing 0 values for consumption/generation)
-		// Note: We check for undefined instead of falsy to allow 0 values
-		// Also ensure householdId is provided and not an empty string
-		// This validation ensures that householdId is a non-empty string and that consumption and generation are provided (even if they are 0)
-		// This is important to prevent invalid data from being written to InfluxDB
 		// Later on, we can enhance this validation to check for valid timestamp formats or value ranges if needed
 		// and we can use a library like Joi or Yup for more robust validation in a real application
 		if (!update.householdId || update.consumption === undefined || update.generation === undefined) {
 			return res.status(400).json({
-			error: 'Missing required fields: householdId, consumption, generation'
+				error: 'Missing required fields: householdId, consumption, generation'
 			});
 		}
 
@@ -100,7 +95,6 @@ app.post('/energy', async (req: Request, res: Response) => {
 
 
 		// ? production/surplus: we need to attest the energy surplus before sending it to any where else
-		// 
 		if (update.generation > 0) {
 			const epoch = currentEpoch(update.timestamp ? new Date(update.timestamp).getTime() : Date.now(), 10);
 			const claimId = computeClaimId(update.householdId, epoch);

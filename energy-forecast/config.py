@@ -4,10 +4,10 @@ import os
 #  INFLUXDB CONNECTION
 
 
-INFLUXDB_URL = os.getenv("INFLUXDB_URL", "http://localhost:8086")
-INFLUXDB_TOKEN = os.getenv("INFLUXDB_TOKEN", "mytoken123")
-INFLUXDB_ORG = os.getenv("INFLUXDB_ORG", "myorg")
-INFLUXDB_BUCKET = os.getenv("INFLUXDB_BUCKET", "mybucket")
+INFLUXDB_URL = os.getenv("INFLUXDB_URL")
+INFLUXDB_TOKEN = os.getenv("INFLUXDB_TOKEN")
+INFLUXDB_ORG = os.getenv("INFLUXDB_ORG")
+INFLUXDB_BUCKET = os.getenv("INFLUXDB_BUCKET")
 
 
 
@@ -29,7 +29,7 @@ MIN_HISTORY_HOURS = int(os.getenv("MIN_HISTORY_HOURS", "2"))
 MIN_ACCURACY_HOURS = int(os.getenv("MIN_ACCURACY_HOURS", "3"))
 
 
-REDIS_URL          = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+REDIS_URL          = os.getenv("REDIS_URL")
 # Redis Time to Live (TTL) settings
 # 3700 seconds (~1 hour + buffer)
 REDIS_FORECAST_TTL = int(os.getenv("REDIS_FORECAST_TTL", "3700"))    # ~1 h + buffer

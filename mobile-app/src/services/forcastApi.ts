@@ -33,9 +33,6 @@ export const getAccuracy = async (householdId: string) => {
     );
   }
 
-  // accuracy_percent can be:
-  //   - a number  (e.g. 82.5)                → normal case
-  //   - a string  (e.g. "Not enough data: 5.03799 hr / 48 hr required.")
-  // Returns whatever the backend gave us; the component decides how to render it.
+  
   return data.accuracy_percent as number | string;
 };

@@ -39,33 +39,19 @@ class InfluxDBService:
                 r["_field"] == "generation"
             )
         )
-        |> first()
+        |> group()
+        |> sort(columns: ["_time"])
+        |> limit(n: 1)
         '''
 
-        df = self.query_api.query_data_frame(
-            query,
-            org=INFLUXDB_ORG
-        )
+        tables = self.query_api.query(query, org=INFLUXDB_ORG)
 
-        if isinstance(df, list):
+        for table in tables:
+            for record in table.records:
+                first_time = pd.to_datetime(record.get_time(), utc=True)
+                return first_time.tz_convert(LOCAL_TIMEZONE)
 
-            if not df:
-                return None
-
-            df = pd.concat(
-                df,
-                ignore_index=True
-            )
-
-        if df.empty or "_time" not in df.columns:
-            return None
-
-        first_time = pd.to_datetime(
-            df["_time"].iloc[0],
-            utc=True
-        )
-
-        return first_time.tz_convert(LOCAL_TIMEZONE)
+        return None
 
     # ---------------------------------------------------------------
     # Get recent hourly energy data for the AI model
@@ -174,9 +160,7 @@ class InfluxDBService:
             .reset_index(drop=True)
         )
 
-    # ---------------------------------------------------------------
-    # Backwards-compatible alias
-    # ---------------------------------------------------------------
+    
 
     def get_energy_history(
         self,

@@ -9,7 +9,6 @@ import { ethers } from 'ethers';
 import { startMintExecutionListener,  startMintApproverListener, startTokenMintListener } from './listener/mint-listener';
 import { relayerSigner, provider, tokenContractWritter, minAttestorContractWritter } from './energy/claim-utils';
 import { EnergyUpdate } from './types/energy.types';
-import deployment from './contracts/contract-address.json';
 
 
 // config 
@@ -18,10 +17,7 @@ const url = process.env.INFLUXDB_URL;
 const token = process.env.INFLUXDB_TOKEN;
 const org = process.env.INFLUXDB_ORG;
 const bucket = process.env.INFLUXDB_BUCKET;
-const REDIS_URL = process.env.REDIS_URL!
-const EMA_CONTRACT_ADDRESS = deployment.EnergyMintAttestor;
-const ET_CONTRACT_ADDRESS = deployment.EnergyToken;
-
+const REDIS_URL = process.env.REDIS_URL!;
 
 const app = express();
 
@@ -43,7 +39,7 @@ if (!url || !token || !org || !bucket) {
 
 // Initialize InfluxDB client
 const influxDB = new InfluxDB({ url, token });
-const writeApi = influxDB.getWriteApi(org, bucket);
+export const writeApi = influxDB.getWriteApi(org, bucket);
 const queryApi = influxDB.getQueryApi(org);
 
 // Middleware to parse JSON bodies
@@ -71,17 +67,6 @@ app.post('/energy', async (req: Request, res: Response) => {
 			});
 		}
 
-		// ! we need to attest the energy surplus before sending it to any where else
-		// sendEnergyUpdate(update.householdId, {
-		// 	householdId: update.householdId,
-		// 	consumption: update.consumption,
-		// 	generation: update.generation,
-		// 		// net energy (positive if generation exceeds consumption)
-		// 	net: update.generation - update.consumption,
-		// 	timestamp: update.timestamp || new Date().toISOString()
-		// });
-
-
 		// ? consumption/deficit: no attestation needed, we can send it to the matching engine directly
 		// Update net energy in Redis sorted set for matching engine
 		// The score is negative consumption to prioritize households with lower consumption in the matching engine
@@ -93,6 +78,31 @@ app.post('/energy', async (req: Request, res: Response) => {
 			value: update.householdId
 		});
 
+		// Create a new InfluxDB point
+		// point means a single data record in InfluxDB, representing a measurement with associated tags and fields
+		// In this case, we create a point for the "energy" measurement, with tags for householdId and fields for consumption and generation
+		// We also optionally set the timestamp if provided, otherwise it will default to the server's current time when written to InfluxDB
+		// This structure allows us to efficiently store and query energy data for different households over time
+		let consumptionPoint = new Point('energy')
+			.tag('householdId', update.householdId)
+			.floatField('consumption', update.consumption);
+
+		const ts = update.timestamp ? new Date(update.timestamp) : new Date();
+		consumptionPoint = consumptionPoint.timestamp(ts);
+
+		console.log('Writing consumption point:', consumptionPoint.toLineProtocol());
+		
+		// Write the point to InfluxDB
+		// The writeApi.writePoint() method queues the point for writing, and writeApi.flush() ensures that all queued points are sent to InfluxDB immediately
+		// This is important for real-time data processing, as it minimizes the delay between receiving the data and it being available in InfluxDB for querying
+		writeApi.writePoint(consumptionPoint);
+		await writeApi.flush();
+
+		sendEnergyUpdate(update.householdId, {
+			householdId: update.householdId,
+			consumption: update.consumption,
+			timestamp: ts.toISOString()
+		});
 
 		// ? production/surplus: we need to attest the energy surplus before sending it to any where else
 		if (update.generation > 0) {
@@ -106,10 +116,19 @@ app.post('/energy', async (req: Request, res: Response) => {
 				return;
 			}
 
+			await redisClient.set(
+				`energy:pending-claim:${claimId}`,
+				JSON.stringify({
+					householdId: update.householdId,
+					generation: update.generation,
+					timestamp: ts.toISOString()
+				}),
+				{ EX: 60 * 60 }
+			);
+
 			const mintAmount = ethers.parseUnits(update.generation.toString(), 18);
 			const mintData = tokenContractWritter.interface.encodeFunctionData("mint", [walletUser.wallet_address, mintAmount]);
 			console.log(`[INFO] Minting data prepared for claimId=${claimId}, householdId=${update.householdId}, amount=${update.generation}, epoch=${epoch}`);
-			// console.log('Mint data: mintData:', mintData, 'mintAmount:', mintAmount);
 
 			const tx = await minAttestorContractWritter.submitClaim(claimId, walletUser.wallet_address, mintAmount, mintData);
 			await tx.wait();
@@ -117,44 +136,11 @@ app.post('/energy', async (req: Request, res: Response) => {
 
 			// ! we can use the resolved wallet address to send the claim to the matching engine or other services that require the Ethereum address instead of the household ID
 			// ! better so we don't have to resolve the household ID to an address again in the attestor
-			// const walletUser: WalletUser = await resolveHouseholdIdToAddress(update.householdId);
 			await redisClient.publish('production:claims', JSON.stringify({
-				claimId: claimId,
-				householdId: update.householdId,
-				amount: update.generation,
-				epoch: epoch,
+				claimId, householdId: update.householdId, amount: update.generation, epoch
 			}));
-
 			console.log(`[Relayer] published production claim ${claimId} for ${update.householdId}: ${update.generation}kW, epoch: ${epoch}`);
 		}
-	
-
-		// Create a new InfluxDB point
-		// point means a single data record in InfluxDB, representing a measurement with associated tags and fields
-		// In this case, we create a point for the "energy" measurement, with tags for householdId and fields for consumption and generation
-		// We also optionally set the timestamp if provided, otherwise it will default to the server's current time when written to InfluxDB
-		// This structure allows us to efficiently store and query energy data for different households over time
-		let point = new Point('energy')
-			.tag('householdId', update.householdId)
-			.floatField('consumption', update.consumption)
-			.floatField('generation', update.generation);
-
-
-		// Use provided timestamp or default to server now
-		// If the client provides a timestamp, we use it; otherwise, InfluxDB will assign the current server time when the point is written
-		// This allows for accurate time-series data even if the client is in a different timezone or has its own clock
-		if (update.timestamp) {
-			point = point.timestamp(new Date(update.timestamp));
-		}
-
-		console.log('Writing point:', point.toLineProtocol());
-
-
-		// Write the point to InfluxDB
-		// The writeApi.writePoint() method queues the point for writing, and writeApi.flush() ensures that all queued points are sent to InfluxDB immediately
-		// This is important for real-time data processing, as it minimizes the delay between receiving the data and it being available in InfluxDB for querying
-		writeApi.writePoint(point);
-		await writeApi.flush();
 
 		// Respond with success and echo back some of the data for confirmation
 		// The response includes the householdId and timestamp (either provided or generated) to confirm that the data was stored correctly
@@ -275,9 +261,9 @@ async function startServer() {
 		console.log(`   curl http://localhost:${PORT}/energy/test?from=-1h`);
 	});
 	// start mint listener for attestation contract
-	startMintExecutionListener(provider, EMA_CONTRACT_ADDRESS)
-	startMintApproverListener(provider, EMA_CONTRACT_ADDRESS)
-	startTokenMintListener(provider, ET_CONTRACT_ADDRESS)
+	startMintExecutionListener(provider)
+	startMintApproverListener(provider)
+	startTokenMintListener(provider)
 	runMatchingEngine().catch(err => {
 		relayerSigner.reset();
 		console.log('Fatal error in matching engine:', err);

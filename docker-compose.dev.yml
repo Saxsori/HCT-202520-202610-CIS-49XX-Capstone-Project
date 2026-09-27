@@ -257,7 +257,8 @@ networks:
     driver: bridge
   influxdb-network:
     driver: bridge
-    internal: true
+    # this is only for testing 
+    # internal: true
   relayer-simulator-network:
     driver: bridge
     internal: true

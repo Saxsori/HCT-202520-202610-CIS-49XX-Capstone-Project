@@ -22,9 +22,7 @@ class InfluxDBService:
 
         self.query_api = self.client.query_api()
 
-    # ---------------------------------------------------------------
-    # Get the ACTUAL timestamp of the first energy reading
-    # ---------------------------------------------------------------
+  
 
     def get_first_energy_time(self, household_id: str):
 
@@ -153,6 +151,7 @@ class InfluxDBService:
             .dt.tz_convert(LOCAL_TIMEZONE)
         )
 
+        #clean the data 
         return (
             df
             .dropna(subset=["ds"])

@@ -17,14 +17,12 @@ from config import (
 
 influx = InfluxDBService()
 
-# Bump this whenever the shape or meaning of cached forecasts changes.
-# Old entries stored under "latest" (which hold confidence = 0.0) are ignored.
+
+
 FORECAST_CACHE_KEY = "latest_v2"
 
 
-# ────────────────────────────────────────────────────────────────
-# Helpers
-# ────────────────────────────────────────────────────────────────
+
 
 def format_time(hours):
 

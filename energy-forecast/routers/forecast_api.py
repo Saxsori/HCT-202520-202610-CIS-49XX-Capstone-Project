@@ -15,7 +15,7 @@ router = APIRouter(
     tags=["forecast"],
 )
 
-
+# GET /api/forecast/HH-1550
 @router.get("/{household_id}", response_model=ForecastResponse)
 def get_household_forecast(household_id: str):
 

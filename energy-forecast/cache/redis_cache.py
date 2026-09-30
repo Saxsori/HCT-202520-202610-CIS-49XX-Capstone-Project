@@ -20,6 +20,7 @@ def _key(namespace: str, household: str, bucket: str) -> str:
     return f"{namespace}:{household}:{bucket}"
 
 # function used to retrieve a JSON-serializable value 
+# Get the cached value from Redis to the backend
 def get_json(namespace: str, household: str, bucket: str):
     
     try:
@@ -30,6 +31,7 @@ def get_json(namespace: str, household: str, bucket: str):
         return None
 
 # function used to store a JSON-serializable value 
+# Write the result to Redis
 def set_json(namespace: str, household: str, bucket: str, value, ttl: int):
     
     try:
@@ -46,7 +48,7 @@ def invalidate(namespace: str, household: str):
     
     try:
         pattern = f"{namespace}:{household}:*"
-        # scan_iter is used to avoid blocking the server on large datasets
+        
         for key in _client.scan_iter(match=pattern, count=100):
             _client.delete(key)
     except redis.RedisError as e:

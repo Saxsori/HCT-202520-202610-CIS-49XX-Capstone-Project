@@ -1,9 +1,10 @@
 import { ethers } from 'ethers';
-import { redisClient } from '../index';
-import { reverseResolveHouseholdId, minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader } from '../energy/claim-utils';
-import { sendEnergyUpdate } from '../websocket';
-import { writeApi } from '../index';
-import { Point } from '@influxdata/influxdb-client';
+import { getNetEnergybyHousehold, getPendingClaim, setNetEnergy, deletePendingClaim } from '../repositories/redis.repository';
+import { minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader } from '../repositories/blockchain.repository';
+import { reverseResolveHouseholdId } from '../repositories/wallet.repository';
+import { sendEnergyUpdate } from '../sockets';
+import { writeGeneration } from '../repositories/influx.repository';
+
 
 export function startMintExecutionListener(provider: ethers.Provider) {
 	const subscribe = () => {
@@ -15,25 +16,19 @@ export function startMintExecutionListener(provider: ethers.Provider) {
 				const amountKw = Number(ethers.formatUnits(amount, 18));
 				
 				// Update the net energy for the household
-				const current = Number((await redisClient.zScore('energy:net', householdId)) ?? 0);
-				await redisClient.zAdd('energy:net', { score: current + amountKw, value: householdId });
+				const current = Number((await getNetEnergybyHousehold(householdId)) ?? 0);
+				await setNetEnergy(householdId, current + amountKw);
 
 				// Pull the pending data we stashed at submission time
-				const pendingRaw = await redisClient.get(`energy:pending-claim:${claimIdHex}`);
+				const pendingRaw = await getPendingClaim(claimIdHex);
 				if (!pendingRaw) {
 					console.warn(`[MintExecutionListener] no pending record for claim ${claimId}, skipping Influx write/emit`);
 					return;
 				}
+
 				const pending = JSON.parse(pendingRaw);
 
-				// Now it's attested — write to Influx
-				const point = new Point('energy')
-					.tag('householdId', pending.householdId)
-					.floatField('generation', pending.generation)
-					.timestamp(new Date(pending.timestamp));
-
-				writeApi.writePoint(point);
-				await writeApi.flush();
+				await writeGeneration(pending.householdId, pending.generation, new Date(pending.timestamp));
 
 				// And emit over websocket
 				sendEnergyUpdate(pending.householdId, {
@@ -43,7 +38,7 @@ export function startMintExecutionListener(provider: ethers.Provider) {
 					claimId: claimIdHex
 				});
 
-				await redisClient.del(`energy:pending-claim:${claimIdHex}`);
+				await deletePendingClaim(claimIdHex);
 				
 				console.log(`[MintExecutionListener] confirmed surplus for ${householdId}: +${amountKw}kW (claim ${claimId})`);
 			} catch (err: any) {

@@ -1,8 +1,8 @@
-import { simpleGreedyMatch, calculateClearingPrice,  PRICE_CONSTANTS} from '../energy/matching-algo';
-import { encodeTransfers } from '../energy/commitment-algo';
+import { simpleGreedyMatch, calculateClearingPrice,  PRICE_CONSTANTS} from '../utils/matching.algo';
+import { encodeTransfers } from '../utils/commitment';
 import { ethers } from 'ethers';
 
-import { resolveHouseholdIdToAddress } from '../energy/claim-utils';
+import { resolveHouseholdIdToAddress } from '../utils/claim';
 
 jest.mock('../energy/claim-utils', () => ({
 	resolveHouseholdIdToAddress: jest.fn(),

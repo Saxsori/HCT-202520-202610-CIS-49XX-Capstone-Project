@@ -1,9 +1,8 @@
 import { ethers } from 'ethers';
 import deployment from '../contracts/contract-address.json';
-import { encodeTransfers } from './commitment-algo';
-import { paymentContractReader, tokenContractReader, settlementContractWritter } from './claim-utils';
+import { encodeTransfers } from '../utils/commitment';
+import { paymentContractReader, tokenContractReader, settlementContractWritter } from '../repositories/blockchain.repository';
 import { ResolvedMatch, TradeMatchWithAddress } from '../types/trade-match.types';
-
 
 
 export async function submitBatchForSettlement(matches: ResolvedMatch[], matchesHash?: string) {
@@ -76,11 +75,6 @@ export async function submitBatchForSettlement(matches: ResolvedMatch[], matches
     }
 }
 
-// TODO: Implement householdId -> ethereum address mapping
-// async function resolveIdToAddress(householdId: string): Promise<string> {
-//     // Example: look up from a database or mapping contract
-//     return address;
-// }
 
 // TODO: Store settled batches in your own DB
 // async function logSettledBatch(batchId: number, hash: string, matches: any[], txHash: string) {

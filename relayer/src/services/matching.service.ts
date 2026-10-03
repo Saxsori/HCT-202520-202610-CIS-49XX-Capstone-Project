@@ -1,31 +1,11 @@
-import { redisClient } from '../index';
-import { submitBatchForSettlement } from './settlement-signer';
-import { simpleGreedyMatch } from './matching-algo';
-import { ResolvedMatch, TradeMatch } from '../types/trade-match.types';
-import { relayerSigner } from './claim-utils';
+import { getAllNetEnergy, getPendingMatches, savePendingMatches, clearPendingMatches } from '../repositories/redis.repository';
+import { submitBatchForSettlement } from './settlement.service';
+import { simpleGreedyMatch } from '../utils/matching.algo';
+import { ResolvedMatch } from '../types/trade-match.types';
+import { relayerSigner } from '../repositories/blockchain.repository';
 
 
 let lastBatchTimestamp = Date.now();
-const PENDING_MATCHES_KEY = 'energy:pending:matches';
-
-
-// Retrieve all pending matches (as array of objects)
-async function getPendingMatches(): Promise<ResolvedMatch[]> {
-    const data = await redisClient.get(PENDING_MATCHES_KEY);
-    if (!data) return [];
-    return JSON.parse(data);
-}
-
-// Save the entire pending matches array
-async function savePendingMatches(matches: ResolvedMatch[]): Promise<void> {
-    await redisClient.set(PENDING_MATCHES_KEY, JSON.stringify(matches));
-}
-
-// Clear pending matches (after successful batch submission)
-async function clearPendingMatches(): Promise<void> {
-    await redisClient.del(PENDING_MATCHES_KEY);
-}
-
 
 export async function runMatchingEngine() {
 	console.log('[START] Matching engine started- will run every 30 seconds');
@@ -35,7 +15,7 @@ export async function runMatchingEngine() {
 			const startTime = Date.now();
 
 			// 1. Fetch all current net values from Redis
-			const allNodes = await redisClient.zRangeWithScores('energy:net', 0, -1);
+			const allNodes = await getAllNetEnergy();
 			if (allNodes.length === 0) return;
 
 			// 2. Separate surplus (net > 0) and deficit (net <= 0) nodes

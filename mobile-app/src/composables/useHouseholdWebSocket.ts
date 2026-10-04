@@ -50,8 +50,12 @@ export function useHouseholdWebSocket(householdId: MaybeRefOrGetter<string>, ser
 
 		// Listen for energy updates from the server and update our latestData ref accordingly
 		// This allows any component using this composable to reactively display the latest energy data for the household as it arrives in real-time
-		socket.on('energy-update', (data: EnergyUpdate) => {
-			latestData.value = data;
+		socket.on('energy-update', (data: Partial<EnergyUpdate>) => {
+			const merged = { ...latestData.value, ...data } as EnergyUpdate;
+			if (merged.consumption !== undefined && merged.generation !== undefined) {
+				merged.net = merged.generation - merged.consumption;
+			}
+			latestData.value = merged;
 		});
 	};
 

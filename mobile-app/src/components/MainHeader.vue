@@ -1,37 +1,104 @@
 <template>
-  <ion-header :translucent="false">
-    <ion-toolbar>
-      <ion-title class="header-title">
-        <span class="title-text">{{ props.headerTitle }}</span>
-        <span class="live-badge">
-          <span class="live-dot"/>
-          {{ user?.household_id }} · Live
-        </span>
-      </ion-title>
-		<ion-button slot="end" fill="clear" color="medium" @click="onLogout">
-			<ion-icon :icon="logOutOutline" slot="icon-only" />
-		</ion-button>
-    </ion-toolbar>
-  </ion-header>
+	<ion-header :translucent="false">
+		<ion-toolbar>
+			<ion-title class="header-title">
+				<span class="title-text">{{ props.headerTitle }}</span>
+				<span class="live-badge">
+					<span class="live-dot"/>
+					{{ user?.household_id }} · Live
+				</span>
+			</ion-title>
+			<ion-button slot="end" fill="clear" @click="openSettings">
+				<ion-icon :icon="settingsOutline" />
+			</ion-button>
+		</ion-toolbar>
+	</ion-header>
+
+	<ion-menu side="end" menu-id="settingsMenu" content-id="main-content" type="overlay" :swipe-gesture="false">
+		<ion-header>
+			<ion-toolbar>
+				<ion-title>Settings</ion-title>
+			</ion-toolbar>
+		</ion-header>
+		<ion-content>
+			<ion-list>
+				<WalletConnectButton />
+				<ion-item button @click="onLogout">
+					<ion-icon :icon="logOutOutline" slot="start" />
+					<ion-label>Logout</ion-label>
+				</ion-item>
+				<ion-item>
+					<ion-label>
+						Payment Token Balance: {{ pbalance !== null ? pbalance : 'Loading...' }}
+					</ion-label>
+				</ion-item>
+				<ion-item>
+					<ion-label>
+						Energy Token Balance: {{ ebalance !== null ? ebalance : 'Loading...' }}
+					</ion-label>
+				</ion-item>
+			</ion-list>
+      	</ion-content>
+    </ion-menu>
 </template>
 
 <script setup lang="ts">
-import { IonHeader, IonToolbar, IonTitle, IonButton, IonIcon } from '@ionic/vue';
+import { IonContent, IonMenu, IonHeader, IonToolbar, IonTitle, IonButton, IonIcon, IonList, IonItem, IonLabel } from '@ionic/vue';
 import { useRouter } from 'vue-router';
+import { watch , onMounted, computed } from 'vue'
 import { useAuth } from '@/composables/useAuth';
-import { logOutOutline } from 'ionicons/icons';
+import { logOutOutline, settingsOutline } from 'ionicons/icons';
+import { menuController } from '@ionic/vue'
+import WalletConnectButton from '@/components/WalletConnectButton.vue'
+import { useTokensBalance } from '../composables/useTokensBalance';
+import { useOnboarding } from '../composables/useOnboarding';
+import { useWallet } from '../composables/useWallet';
+
 
 const { user, logout } = useAuth();
 const router = useRouter();
-
 const props = defineProps<{
 	headerTitle?: string;
 }>();
+const householdId = computed(() => user.value?.household_id || '');
+const { checkAllowance } = useOnboarding();
+const { pbalance, ebalance, loading, errorBalance, refreshBalances } = useTokensBalance();
+const { isConnected } = useWallet();
+console.log('HomePage.vue - balance:', pbalance.value, 'loading:', loading.value);
+
 
 async function onLogout() {
+	await menuController.close('settingsMenu')
 	await logout();
 	router.push('/login');
 }
+
+async function openSettings() {
+	console.log('openSettings called');
+	await menuController.open('settingsMenu');
+}
+
+onMounted(async () => {
+	console.log('onMounted called');
+	menuController.enable(true, 'settingsMenu');
+});
+
+
+
+watch(
+	[isConnected, householdId],
+	async ([connected, id]) => {
+		if (!connected || !id) return;
+		try {
+			await checkAllowance();
+			await refreshBalances(id);
+		} catch (e) {
+			console.error(e);
+		}
+	},
+	{ immediate: true }
+);
+
 </script>
 
 <style scoped>

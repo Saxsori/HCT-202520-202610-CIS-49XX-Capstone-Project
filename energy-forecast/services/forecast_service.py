@@ -1,33 +1,31 @@
+
 import numpy as np
 import pandas as pd
 import torch
 
 from cache.redis_cache import get_json, set_json
-
 from core.model import pipeline
 from influxdb.client import InfluxDBService
 from config import (
     CONTEXT_HOURS,
     FORECAST_HOURS,
-    MIN_HISTORY_HOURS,
     LOCAL_TIMEZONE,
     REDIS_FORECAST_TTL,
-    REDIS_ENABLED
+    REDIS_ENABLED,
 )
 
+
 influx = InfluxDBService()
-
-
 
 FORECAST_CACHE_KEY = "latest_v2"
 
 
-
+# ------------------------------------------------------------
+# Format duration
+# ------------------------------------------------------------
 
 def format_time(hours):
-
     hours = max(0, float(hours))
-
     total_minutes = round(hours * 60)
 
     if total_minutes < 60:
@@ -42,20 +40,36 @@ def format_time(hours):
     return f"{whole_hours} hr {minutes} min"
 
 
+# ------------------------------------------------------------
+# Error for missing energy data
+# ------------------------------------------------------------
+
 class NotEnoughHistoryError(Exception):
-    def __init__(self, collected, required):
+    def __init__(self, collected=0, required=0):
         self.hours_collected = collected
         self.hours_required = required
         self.hours_remaining = max(0, required - collected)
 
-        super().__init__(
-            f"Not enough data: {format_time(collected)} / "
-            f"{format_time(required)} required "
-        )
+        if required == 0:
+            message = "No energy readings are available yet."
+        else:
+            message = (
+                f"Not enough data: {format_time(collected)} / "
+                f"{format_time(required)} required"
+            )
 
+        super().__init__(message)
+
+
+# ------------------------------------------------------------
+# Prepare historical data
+# ------------------------------------------------------------
 
 def _prepare_data(data):
     data = data.copy()
+
+    if data.empty:
+        return data
 
     data["ds"] = pd.to_datetime(data["ds"], utc=True)
     data["ds"] = data["ds"].dt.tz_convert(LOCAL_TIMEZONE)
@@ -67,10 +81,13 @@ def _prepare_data(data):
     )
 
 
-def _forecast(data, column, hours, start_time=None):
+# ------------------------------------------------------------
+# Generate a forecast for one energy column
+# ------------------------------------------------------------
 
+def _forecast(data, column, hours, start_time=None):
     history = torch.tensor(
-        data[column].values,
+        data[column].to_numpy(dtype=np.float32),
         dtype=torch.float32,
     )
 
@@ -81,7 +98,9 @@ def _forecast(data, column, hours, start_time=None):
     )
 
     if start_time is None:
-        start_time = pd.Timestamp.now(tz=LOCAL_TIMEZONE).ceil("h")
+        start_time = pd.Timestamp.now(
+            tz=LOCAL_TIMEZONE
+        ).ceil("h")
 
     forecast_times = pd.date_range(
         start=start_time,
@@ -115,22 +134,34 @@ def _forecast(data, column, hours, start_time=None):
     })
 
 
-def calculate_forecast_confidence(result: pd.DataFrame) -> float | None:
+# ------------------------------------------------------------
+# Calculate forecast confidence
+# ------------------------------------------------------------
+
+def calculate_forecast_confidence(
+    result: pd.DataFrame,
+) -> float | None:
+
     if result.empty:
         return None
 
-    # ── Consumption ────────────────────────────────────────────
+    # Consumption
     mean_c = result["predicted_consumption"].abs().mean()
+
     width_c = (
-        result["consumption_upper"] - result["consumption_lower"]
+        result["consumption_upper"]
+        - result["consumption_lower"]
     ).mean()
 
-   
+    # Generation
     mean_g = result["predicted_generation"].abs().mean()
+
     width_g = (
-        result["generation_upper"] - result["generation_lower"]
+        result["generation_upper"]
+        - result["generation_lower"]
     ).mean()
 
+    # Ignore negligible solar generation
     if mean_g < 0.1:
         mean_g = 0.0
         width_g = 0.0
@@ -147,11 +178,11 @@ def calculate_forecast_confidence(result: pd.DataFrame) -> float | None:
     return round(float(confidence), 1)
 
 
-# ────────────────────────────────────────────────────────────────
+# ------------------------------------------------------------
 # Main forecast
-# ────────────────────────────────────────────────────────────────
+# ------------------------------------------------------------
 
-def get_forecast(household_id, use_cache: bool = None):
+def get_forecast(household_id, use_cache: bool | None = None):
 
     if use_cache is None:
         use_cache = REDIS_ENABLED
@@ -159,31 +190,41 @@ def get_forecast(household_id, use_cache: bool = None):
     now = pd.Timestamp.now(tz=LOCAL_TIMEZONE)
     expected_start = now.ceil("h")
 
-    # ── Cache read ─────────────────────────────────────────────
+    # --------------------------------------------------------
+    # Read cached forecast
+    # --------------------------------------------------------
+
     if use_cache:
-        cached = get_json("forecast", household_id, FORECAST_CACHE_KEY)
+        cached = get_json(
+            "forecast",
+            household_id,
+            FORECAST_CACHE_KEY,
+        )
 
         if cached is not None:
             df = pd.DataFrame(cached)
-            df["time"] = pd.to_datetime(df["time"])
 
-            # Only trust the cache if it starts at the hour we expect
-            # right now and carries the "confidence" column.
-            if (
-                not df.empty
-                and df["time"].iloc[0] == expected_start
-                and "confidence" in df.columns
-            ):
-                # None becomes NaN after the DataFrame round trip, and NaN
-                # isn't valid JSON, so convert it back to None.
-                df["confidence"] = (
-                    df["confidence"]
-                    .astype(object)
-                    .where(df["confidence"].notna(), None)
-                )
-                return df
+            if not df.empty and "time" in df.columns:
+                df["time"] = pd.to_datetime(df["time"])
 
-    # ── History fetch ──────────────────────────────────────────
+                # Use cache only when it matches the expected
+                # forecast start and includes confidence.
+                if (
+                    df["time"].iloc[0] == expected_start
+                    and "confidence" in df.columns
+                ):
+                    df["confidence"] = (
+                        df["confidence"]
+                        .astype(object)
+                        .where(df["confidence"].notna(), None)
+                    )
+
+                    return df
+
+    # --------------------------------------------------------
+    # Fetch available energy readings
+    # --------------------------------------------------------
+
     data = _prepare_data(
         influx.get_recent_energy(
             household_id,
@@ -191,31 +232,15 @@ def get_forecast(household_id, use_cache: bool = None):
         )
     )
 
-    first_reading = influx.get_first_energy_time(household_id)
+    # Do not wait for two hours.
+    # Generate an initial forecast when readings are available.
+    if data.empty:
+        raise NotEnoughHistoryError()
 
-    if first_reading is None:
-        raise NotEnoughHistoryError(0, MIN_HISTORY_HOURS)
+    # --------------------------------------------------------
+    # Forecast consumption and generation
+    # --------------------------------------------------------
 
-    now = pd.Timestamp.now(tz=LOCAL_TIMEZONE)
-
-    actual_history_hours = max(
-        0,
-        (now - first_reading).total_seconds() / 3600
-    )
-
-    if actual_history_hours < MIN_HISTORY_HOURS:
-        raise NotEnoughHistoryError(
-            actual_history_hours,
-            MIN_HISTORY_HOURS
-        )
-
-    if len(data) < MIN_HISTORY_HOURS:
-        raise NotEnoughHistoryError(
-            actual_history_hours,
-            MIN_HISTORY_HOURS
-        )
-
-    # ── Forecast both signals on the same start hour ───────────
     consumption = _forecast(
         data,
         "consumption",
@@ -230,6 +255,10 @@ def get_forecast(household_id, use_cache: bool = None):
         start_time=expected_start,
     )
 
+    # --------------------------------------------------------
+    # Combine forecast results
+    # --------------------------------------------------------
+
     result = pd.DataFrame({
         "time": consumption["time"],
         "predicted_consumption": consumption["prediction"],
@@ -240,31 +269,46 @@ def get_forecast(household_id, use_cache: bool = None):
         "generation_upper": generation["upper"],
     })
 
+    # Energy balance
     result["energy_balance"] = (
         result["predicted_generation"]
         - result["predicted_consumption"]
     )
 
+    # Energy status
     result["energy_status"] = np.where(
         result["energy_balance"] >= 0,
         "surplus",
         "deficit",
     )
 
+    # Household type
     result["household_type"] = np.where(
         result["predicted_generation"] > 0.5,
         "Prosumer",
         "Consumer",
     )
 
-    # ── Instant confidence  ────────────────
+    # --------------------------------------------------------
+    # Calculate confidence
+    # --------------------------------------------------------
+
     confidence = calculate_forecast_confidence(result)
     result["confidence"] = confidence
 
-    # ── Cache write ────────────────────────────────────────────
+    # --------------------------------------------------------
+    # Cache forecast until the next hour
+    # --------------------------------------------------------
+
     if use_cache:
-        seconds_to_next_hour = (expected_start - now).total_seconds()
-        ttl = min(REDIS_FORECAST_TTL, max(int(seconds_to_next_hour), 1))
+        seconds_to_next_hour = (
+            expected_start - now
+        ).total_seconds()
+
+        ttl = min(
+            REDIS_FORECAST_TTL,
+            max(int(seconds_to_next_hour), 1),
+        )
 
         set_json(
             "forecast",
@@ -277,9 +321,9 @@ def get_forecast(household_id, use_cache: bool = None):
     return result
 
 
-# ────────────────────────────────────────────────────────────────
+# ------------------------------------------------------------
 # CLI display
-# ────────────────────────────────────────────────────────────────
+# ------------------------------------------------------------
 
 def display_forecast(household_id):
 
@@ -287,20 +331,15 @@ def display_forecast(household_id):
         result = get_forecast(household_id)
 
     except NotEnoughHistoryError as e:
-        print(f"\n⏳ Not enough data for '{household_id}'.")
-        print(
-            f"   Collected: {format_time(e.hours_collected)} / "
-            f"{format_time(e.hours_required)} required"
-        )
-        print(
-            f"   Remaining: {format_time(e.hours_remaining)}"
-        )
+        print(f"\nNo forecast available for '{household_id}'.")
+        print(str(e))
         return
 
     except ValueError as e:
-        print(f"\n⚠️ {e}")
+        print(f"\nForecast error: {e}")
         return
 
+    # Get historical data for display
     data = _prepare_data(
         influx.get_recent_energy(
             household_id,
@@ -322,8 +361,8 @@ def display_forecast(household_id):
     print(f"First forecast hour: {result['time'].iloc[0]}")
 
     if "confidence" in result.columns:
-        conf = result["confidence"].iloc[0]
-        print(f"Forecast confidence: {conf}%")
+        confidence = result["confidence"].iloc[0]
+        print(f"Forecast confidence: {confidence}%")
 
     print("\n" + "=" * 70)
     print(f"             NEXT {FORECAST_HOURS}-HOUR FORECAST")

@@ -1,19 +1,20 @@
+
 import { ref, computed } from 'vue';
 import { getForecast } from '@/services/forcastApi';
 import { useAuth } from '@/composables/useAuth';
 
-// ── Shared state (module level, so the page and every component see the same data) ──
-
+// Shared state
 const loading = ref(true);
 const error = ref('');
 const hours = ref<any[]>([]);
 const confidence = ref<number | null>(null);
 const chartKey = ref(0);
 
-// Same visibility rule as the original page:
-// forecast widgets only show when not loading, no error, and there is data
+// Initial forecast indicator
+const initial = ref(true);
+
 const hasForecast = computed(
-  () => !loading.value && !error.value && hours.value.length > 0
+  () => hours.value.length > 0
 );
 
 let hourlyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -21,10 +22,7 @@ let safetyTimer: ReturnType<typeof setInterval> | null = null;
 let autoRefreshActive = false;
 
 export function useEnergyForecast() {
-  // Must be called during setup (same as the original page)
   const { user } = useAuth();
-
-  // ── Data loading (copied from the original page) ──────────────
 
   async function loadForecast(isInitial = false) {
     const householdId = user.value?.household_id;
@@ -35,7 +33,8 @@ export function useEnergyForecast() {
       return;
     }
 
-    if (isInitial) {
+    // Only show the full loading screen if there is no forecast.
+    if (hours.value.length === 0) {
       loading.value = true;
     }
 
@@ -43,29 +42,28 @@ export function useEnergyForecast() {
 
     try {
       const data = await getForecast(householdId);
-
       const records = Array.isArray(data) ? data : [];
 
       hours.value = records;
 
-      // Read confidence off the first record
       confidence.value =
         records.length && records[0].confidence != null
           ? Number(records[0].confidence)
           : null;
 
+      // Keep the Initial label until backend logic
+      // can confirm that a forecast has been updated.
       chartKey.value++;
     } catch (e: any) {
       error.value = e?.message ?? 'Failed to load forecast';
-      confidence.value = null;
-    } finally {
-      if (isInitial) {
-        loading.value = false;
+
+      if (hours.value.length === 0) {
+        confidence.value = null;
       }
+    } finally {
+      loading.value = false;
     }
   }
-
-  // ── Scheduling (copied from the original page) ────────────────
 
   function scheduleHourlyRefresh() {
     const now = new Date();
@@ -85,12 +83,12 @@ export function useEnergyForecast() {
   }
 
   function startAutoRefresh() {
-    stopAutoRefresh(); // never leave duplicate timers running
+    stopAutoRefresh();
 
     autoRefreshActive = true;
     scheduleHourlyRefresh();
 
-    safetyTimer = setInterval(() => loadForecast(false), 5 * 60 * 1000);
+ safetyTimer = setInterval(() => loadForecast(false), 5 * 60 * 1000);
   }
 
   function stopAutoRefresh() {
@@ -108,15 +106,13 @@ export function useEnergyForecast() {
   }
 
   return {
-    // state
     hours,
     confidence,
     loading,
     error,
     chartKey,
     hasForecast,
-
-    // actions
+    initial,
     loadForecast,
     startAutoRefresh,
     stopAutoRefresh

@@ -29,3 +29,7 @@ typing-inspection==0.4.2
 typing_extensions==4.15.0
 uvicorn==0.46.0
 watchdog==3.0.0
+argon2-cffi
+passlib==1.7.4
+eth-account>=0.13.0
+web3>=7.0.0

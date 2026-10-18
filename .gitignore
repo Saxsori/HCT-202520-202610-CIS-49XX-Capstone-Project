@@ -1,5 +1,6 @@
 venv/
 .env
+__pycache__/
 contracts/
 outputs/
 __pycache__

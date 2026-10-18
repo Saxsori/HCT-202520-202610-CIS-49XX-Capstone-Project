@@ -20,6 +20,7 @@ class User(Base):
 	created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 	is_active = Column(Boolean, default=True)
 	
+	wallets = relationship("Wallet", back_populates="household", cascade="all, delete-orphan")
 	refresh_token = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
 
 
@@ -43,3 +44,26 @@ class RefreshToken(Base):
 	created_at = Column(DateTime, nullable=False, default=datetime.utcnow)	
 	
 	user = relationship("User", back_populates="refresh_token")
+
+
+
+class Wallet(Base):
+	__tablename__ = "wallets"
+
+	id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+	household_id = Column(String, ForeignKey("users.household_id", ondelete="CASCADE"), nullable=False, index=True)
+	wallet_address = Column(String, unique=True, index=True, nullable=False)
+	signature = Column(String, nullable=False)
+
+	household = relationship("User", back_populates="wallets")
+
+
+class OnboardingStatus(Base):
+	__tablename__ = "onboarding_status"
+
+	id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+	household_id = Column(String, ForeignKey("users.household_id", ondelete="CASCADE"), unique=True, nullable=False)
+	is_onboarded = Column(Boolean, default=False)
+	onboarding_at = Column(String, nullable=True)
+
+	household = relationship("User", backref="onboarding_status")

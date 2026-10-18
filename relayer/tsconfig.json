@@ -4,11 +4,13 @@
     "module": "commonjs",
     "resolveJsonModule": true,
     "esModuleInterop": true,
+	"types": ["node", "jest"],
+    "lib": ["es2020"],
     "strict": true,
     "skipLibCheck": true,
     "outDir": "./dist",
     "rootDir": "./src"
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+  "exclude": ["node_modules", "dist"]
 }

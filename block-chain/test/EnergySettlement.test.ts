@@ -3,7 +3,7 @@ import { expect } from "chai";
 import { network } from "hardhat";
 
 // 
-const { ethers } = await network.connect();
+const { ethers } = await network.create();
 
 function buildBatch(data: { from: string; to: string; amount: number }[]) {
 	const transfers = data.map(d => ({

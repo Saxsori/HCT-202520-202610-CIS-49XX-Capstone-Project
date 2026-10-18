@@ -56,5 +56,6 @@ const router = createRouter({
 
 registerAuthGuard(router);
 
+
 export default router;
 

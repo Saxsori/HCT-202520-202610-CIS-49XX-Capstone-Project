@@ -22,7 +22,7 @@ import { useEnergyForecast } from '@/composables/useEnergyForecast';
 const { loadForecast, startAutoRefresh, stopAutoRefresh } = useEnergyForecast();
 
 onMounted(async () => {
-  await loadForecast(true);
+  await loadForecast();
   startAutoRefresh();
 });
 

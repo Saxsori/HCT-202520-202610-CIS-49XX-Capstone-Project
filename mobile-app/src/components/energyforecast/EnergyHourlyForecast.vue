@@ -1,6 +1,6 @@
 <template>
   <div v-if="hasForecast">
-    <p class="section-label">HOURLY BREAKDOWN</p>
+    <p class="section-label">FORECAST BREAKDOWN</p>
 
     <ion-card>
       <ion-list lines="full">
@@ -39,16 +39,21 @@ import { computed } from 'vue';
 import { IonCard, IonList, IonItem, IonLabel, IonBadge } from '@ionic/vue';
 import { useEnergyForecast } from '@/composables/useEnergyForecast';
 
-const { hours, hasForecast } = useEnergyForecast();
+const { hours, hasForecast, period } = useEnergyForecast();
 
 // Format to 3 decimals, only at the very end
 const fmt = (n: number) => n.toFixed(3);
 
 function hourLabel(time: string) {
-  return new Date(time).toLocaleTimeString('en-US', { hour: 'numeric' });
+  const date = new Date(time);
+  if (period.value === 'today') {
+    return date.toLocaleTimeString('en-US', { hour: 'numeric' });
+  }
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 function isCurrentHour(time: string) {
+  if (period.value !== 'today') return false;
   const now = new Date();
   const t = new Date(time);
   return (
@@ -62,7 +67,7 @@ function isCurrentHour(time: string) {
 const rows = computed(() =>
   hours.value.map((h) => {
     // Subtract the raw numbers first, round only at the end
-    const balance = h.predicted_generation - h.predicted_consumption;
+    const balance = Number(h.energy_balance ?? (h.predicted_generation - h.predicted_consumption));
 
     return {
       time: h.time,

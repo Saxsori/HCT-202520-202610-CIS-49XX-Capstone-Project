@@ -14,10 +14,35 @@ from config import (
     REDIS_ENABLED,
 )
 
-
 influx = InfluxDBService()
 
-FORECAST_CACHE_KEY = "latest_v2"
+FORECAST_CACHE_KEY = "latest_v5"
+
+# Forecast settings
+FORECAST_PERIODS = {
+    "today": {
+        "points": 6,
+        "frequency": "1h",
+        "history_hours": 48,
+    },
+    "7days": {
+        "points": 7,
+        "frequency": "1D",
+        "history_hours": 60 * 24,
+    },
+    "14days": {
+        "points": 14,
+        "frequency": "1D",
+        "history_hours": 60 * 24,
+    },
+    "30days": {
+        "points": 30,
+        "frequency": "1D",
+        "history_hours": 60 * 24,
+    },
+}
+
+DAILY_FORECAST_POINTS = 30
 
 
 # ------------------------------------------------------------
@@ -85,7 +110,7 @@ def _prepare_data(data):
 # Generate a forecast for one energy column
 # ------------------------------------------------------------
 
-def _forecast(data, column, hours, start_time=None):
+def _forecast(data, column, points, frequency, start_time=None):
     history = torch.tensor(
         data[column].to_numpy(dtype=np.float32),
         dtype=torch.float32,
@@ -93,19 +118,19 @@ def _forecast(data, column, hours, start_time=None):
 
     quantiles, prediction = pipeline.predict_quantiles(
         inputs=history,
-        prediction_length=hours,
+        prediction_length=points,
         quantile_levels=[0.1, 0.5, 0.9],
     )
 
     if start_time is None:
         start_time = pd.Timestamp.now(
             tz=LOCAL_TIMEZONE
-        ).ceil("h")
+        ).ceil(frequency)
 
     forecast_times = pd.date_range(
         start=start_time,
-        periods=hours,
-        freq="h",
+        periods=points,
+        freq=frequency,
     )
 
     return pd.DataFrame({
@@ -135,60 +160,149 @@ def _forecast(data, column, hours, start_time=None):
 
 
 # ------------------------------------------------------------
-# Calculate forecast confidence
+# Calculate forecast accuracy
 # ------------------------------------------------------------
 
-def calculate_forecast_confidence(
-    result: pd.DataFrame,
+def calculate_historical_accuracy(
+    historical_result: pd.DataFrame,
 ) -> float | None:
 
-    if result.empty:
+    if historical_result.empty:
         return None
 
-    # Consumption
-    mean_c = result["predicted_consumption"].abs().mean()
+    errors = []
 
-    width_c = (
-        result["consumption_upper"]
-        - result["consumption_lower"]
-    ).mean()
+    for actual_col, predicted_col in (
+        ("actual_consumption", "predicted_consumption"),
+        ("actual_generation", "predicted_generation"),
+    ):
+        if (
+            actual_col not in historical_result
+            or predicted_col not in historical_result
+        ):
+            continue
 
-    # Generation
-    mean_g = result["predicted_generation"].abs().mean()
+        pair = historical_result[
+            [actual_col, predicted_col]
+        ].dropna()
 
-    width_g = (
-        result["generation_upper"]
-        - result["generation_lower"]
-    ).mean()
+        if pair.empty:
+            continue
 
-    # Ignore negligible solar generation
-    if mean_g < 0.1:
-        mean_g = 0.0
-        width_g = 0.0
+        actual = pair[actual_col].astype(float).abs().to_numpy()
+        predicted = pair[predicted_col].astype(float).abs().to_numpy()
 
-    total_mean = mean_c + mean_g
+        denominator = actual + predicted
+        point_errors = np.zeros_like(denominator, dtype=float)
 
-    if total_mean < 1e-6:
+        nonzero = denominator > 0
+
+        point_errors[nonzero] = (
+            2.0
+            * np.abs(actual[nonzero] - predicted[nonzero])
+            / denominator[nonzero]
+        )
+
+        errors.extend(point_errors.tolist())
+
+    if not errors:
         return None
 
-    relative_width = (width_c + width_g) / total_mean
+    smape_percent = float(np.mean(errors) * 100.0)
+    accuracy = max(0.0, 100.0 - smape_percent)
 
-    confidence = 100.0 / (1.0 + relative_width)
+    return round(accuracy, 1)
 
-    return round(float(confidence), 1)
+
+# ------------------------------------------------------------
+# Calculate backtest accuracy
+# ------------------------------------------------------------
+
+def _calculate_backtest_accuracy(
+    data: pd.DataFrame,
+    points: int,
+    frequency: str,
+) -> float | None:
+
+    if len(data) <= points + 1:
+        return None
+
+    train_data = data.iloc[:-points]
+    test_data = data.iloc[-points:]
+
+    start_time = test_data["ds"].iloc[0]
+
+    try:
+        cons_forecast = _forecast(
+            train_data,
+            "consumption",
+            points,
+            frequency,
+            start_time=start_time,
+        )
+
+        gen_forecast = _forecast(
+            train_data,
+            "generation",
+            points,
+            frequency,
+            start_time=start_time,
+        )
+
+    except Exception as e:
+        print(f"Backtest accuracy calculation failed: {e}")
+        return None
+
+    backtest_df = pd.DataFrame({
+        "actual_consumption": test_data["consumption"].values,
+        "predicted_consumption": cons_forecast["prediction"].values,
+        "actual_generation": test_data["generation"].values,
+        "predicted_generation": gen_forecast["prediction"].values,
+    })
+
+    return calculate_historical_accuracy(backtest_df)
 
 
 # ------------------------------------------------------------
 # Main forecast
 # ------------------------------------------------------------
 
-def get_forecast(household_id, use_cache: bool | None = None):
+def get_forecast(
+    household_id,
+    period: str = "today",
+    use_cache: bool | None = None,
+):
 
     if use_cache is None:
         use_cache = REDIS_ENABLED
 
+    period = (period or "today").lower()
+
+    if period not in FORECAST_PERIODS:
+        raise ValueError(
+            "Invalid forecast period. Choose today, 7days, 14days, or 30days."
+        )
+
+    settings = FORECAST_PERIODS[period]
+    requested_points = settings["points"]
+    history_hours = settings["history_hours"]
+
+    if period == "today":
+        points = requested_points
+        frequency = "1h"
+        cache_key = f"{FORECAST_CACHE_KEY}:today"
+    else:
+        # All longer periods use the same daily forecast.
+        points = DAILY_FORECAST_POINTS
+        frequency = "1D"
+        cache_key = f"{FORECAST_CACHE_KEY}:daily_shared"
+
     now = pd.Timestamp.now(tz=LOCAL_TIMEZONE)
-    expected_start = now.ceil("h")
+
+    if period == "today":
+        expected_start = now.ceil("1h")
+    else:
+        expected_start = now.normalize() + pd.Timedelta(days=1)
 
     # --------------------------------------------------------
     # Read cached forecast
@@ -198,7 +312,7 @@ def get_forecast(household_id, use_cache: bool | None = None):
         cached = get_json(
             "forecast",
             household_id,
-            FORECAST_CACHE_KEY,
+            cache_key,
         )
 
         if cached is not None:
@@ -207,35 +321,63 @@ def get_forecast(household_id, use_cache: bool | None = None):
             if not df.empty and "time" in df.columns:
                 df["time"] = pd.to_datetime(df["time"])
 
-                # Use cache only when it matches the expected
-                # forecast start and includes confidence.
                 if (
                     df["time"].iloc[0] == expected_start
-                    and "confidence" in df.columns
+                    and "accuracy" in df.columns
+                    and len(df) >= points
                 ):
-                    df["confidence"] = (
-                        df["confidence"]
+                    df["accuracy"] = (
+                        df["accuracy"]
                         .astype(object)
-                        .where(df["confidence"].notna(), None)
+                        .where(df["accuracy"].notna(), None)
                     )
 
-                    return df
+                    # Return only the requested number of days.
+                    if period != "today":
+                        df = df.head(requested_points)
+
+                    return df.reset_index(drop=True)
 
     # --------------------------------------------------------
-    # Fetch available energy readings
+    # Fetch historical energy readings
     # --------------------------------------------------------
 
     data = _prepare_data(
         influx.get_recent_energy(
             household_id,
-            CONTEXT_HOURS,
+            history_hours,
         )
     )
 
-    # Do not wait for two hours.
-    # Generate an initial forecast when readings are available.
     if data.empty:
         raise NotEnoughHistoryError()
+
+    # --------------------------------------------------------
+    # Aggregate historical data
+    # --------------------------------------------------------
+
+    if frequency == "1D":
+        data = (
+            data.set_index("ds")[["consumption", "generation"]]
+            .resample("1D")
+            .sum(min_count=1)
+            .dropna(how="all")
+            .reset_index()
+        )
+
+        data[["consumption", "generation"]] = data[
+            ["consumption", "generation"]
+        ].fillna(0)
+
+    # --------------------------------------------------------
+    # Calculate backtest accuracy
+    # --------------------------------------------------------
+
+    accuracy = _calculate_backtest_accuracy(
+        data,
+        points,
+        frequency,
+    )
 
     # --------------------------------------------------------
     # Forecast consumption and generation
@@ -244,14 +386,16 @@ def get_forecast(household_id, use_cache: bool | None = None):
     consumption = _forecast(
         data,
         "consumption",
-        FORECAST_HOURS,
+        points,
+        frequency,
         start_time=expected_start,
     )
 
     generation = _forecast(
         data,
         "generation",
-        FORECAST_HOURS,
+        points,
+        frequency,
         start_time=expected_start,
     )
 
@@ -269,54 +413,60 @@ def get_forecast(household_id, use_cache: bool | None = None):
         "generation_upper": generation["upper"],
     })
 
-    # Energy balance
+    # Daily net energy: generation minus consumption.
     result["energy_balance"] = (
         result["predicted_generation"]
         - result["predicted_consumption"]
     )
 
-    # Energy status
     result["energy_status"] = np.where(
         result["energy_balance"] >= 0,
         "surplus",
         "deficit",
     )
 
-    # Household type
     result["household_type"] = np.where(
         result["predicted_generation"] > 0.5,
         "Prosumer",
         "Consumer",
     )
 
-    # --------------------------------------------------------
-    # Calculate confidence
-    # --------------------------------------------------------
-
-    confidence = calculate_forecast_confidence(result)
-    result["confidence"] = confidence
+    result["accuracy"] = accuracy
 
     # --------------------------------------------------------
-    # Cache forecast until the next hour
+    # Cache the complete forecast
     # --------------------------------------------------------
 
     if use_cache:
-        seconds_to_next_hour = (
-            expected_start - now
-        ).total_seconds()
+        if period == "today":
+            cache_expiry = (
+                now.floor("h") + pd.Timedelta(hours=1)
+            )
+        else:
+            cache_expiry = (
+                now.normalize() + pd.Timedelta(days=1)
+            )
+
+        seconds_until_expiry = int(
+            (cache_expiry - now).total_seconds()
+        )
 
         ttl = min(
             REDIS_FORECAST_TTL,
-            max(int(seconds_to_next_hour), 1),
+            max(seconds_until_expiry, 1),
         )
 
         set_json(
             "forecast",
             household_id,
-            FORECAST_CACHE_KEY,
+            cache_key,
             result.to_dict(orient="records"),
             ttl,
         )
+
+    # Return the requested range without changing the shared daily forecast.
+    if period != "today":
+        return result.head(requested_points).reset_index(drop=True)
 
     return result
 
@@ -325,10 +475,10 @@ def get_forecast(household_id, use_cache: bool | None = None):
 # CLI display
 # ------------------------------------------------------------
 
-def display_forecast(household_id):
+def display_forecast(household_id, period="today"):
 
     try:
-        result = get_forecast(household_id)
+        result = get_forecast(household_id, period=period)
 
     except NotEnoughHistoryError as e:
         print(f"\nNo forecast available for '{household_id}'.")
@@ -339,7 +489,6 @@ def display_forecast(household_id):
         print(f"\nForecast error: {e}")
         return
 
-    # Get historical data for display
     data = _prepare_data(
         influx.get_recent_energy(
             household_id,
@@ -351,32 +500,37 @@ def display_forecast(household_id):
     print("              HISTORICAL DATA USED FOR FORECAST")
     print("=" * 70)
 
-    print(
-        data[["ds", "consumption", "generation"]]
-        .to_string(index=False)
-    )
+    if not data.empty:
+        print(
+            data[["ds", "consumption", "generation"]]
+            .to_string(index=False)
+        )
 
-    print(f"\nHistorical records: {len(data)}")
-    print(f"Last actual reading: {data['ds'].iloc[-1]}")
-    print(f"First forecast hour: {result['time'].iloc[0]}")
+        print(f"\nHistorical records: {len(data)}")
+        print(f"Last actual reading: {data['ds'].iloc[-1]}")
 
-    if "confidence" in result.columns:
-        confidence = result["confidence"].iloc[0]
-        print(f"Forecast confidence: {confidence}%")
+    print(f"First forecast date/time: {result['time'].iloc[0]}")
+
+    if (
+        "accuracy" in result.columns
+        and pd.notna(result["accuracy"].iloc[0])
+    ):
+        print(
+            f"Model Accuracy (Backtested): "
+            f"{result['accuracy'].iloc[0]}%"
+        )
+    else:
+        print("Model Accuracy: Not enough data to calculate")
 
     print("\n" + "=" * 70)
-    print(f"             NEXT {FORECAST_HOURS}-HOUR FORECAST")
+    print(f"              {period.upper()} FORECAST")
     print("=" * 70)
 
     for _, row in result.iterrows():
-        time = row["time"].strftime("%-I %p")
+        time = row["time"].strftime("%Y-%m-%d %I %p")
         balance = row["energy_balance"]
 
-        status = (
-            "🟢 SURPLUS"
-            if balance >= 0
-            else "🔴 DEFICIT"
-        )
+        status = "SURPLUS" if balance >= 0 else "DEFICIT"
 
         balance_text = (
             f"Extra {balance:.2f} kWh"
@@ -385,7 +539,7 @@ def display_forecast(household_id):
         )
 
         print(
-            f"{time:<8} | "
+            f"{time} | "
             f"Consumption: {row['predicted_consumption']:.2f} kWh | "
             f"Generation: {row['predicted_generation']:.2f} kWh | "
             f"{status} | {balance_text}"
@@ -397,4 +551,4 @@ def display_forecast(household_id):
 
 
 if __name__ == "__main__":
-    display_forecast("HH-5639")
+    display_forecast("HH-5639", period="7days")

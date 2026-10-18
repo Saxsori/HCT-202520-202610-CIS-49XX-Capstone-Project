@@ -1,38 +1,82 @@
+
 const FORECAST_API_URL = 'http://localhost:8001';
 
-export const getForecast = async (householdId: string) => {
+export type ForecastPeriod =
+  | 'today'
+  | '7days'
+  | '14days'
+  | '30days';
+
+export const getForecast = async (
+  householdId: string,
+  period: ForecastPeriod = 'today'
+) => {
   const response = await fetch(
-    `${FORECAST_API_URL}/api/forecast/${householdId}`
+    `${FORECAST_API_URL}/api/forecast/${encodeURIComponent(
+      householdId
+    )}?period=${period}`
   );
 
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    const detail =
+      typeof data.detail === 'string'
+        ? data.detail
+        : JSON.stringify(
+            data.detail ?? 'Failed to load forecast'
+          );
+
     throw new Error(
-      data.detail?.message ||
-      data.detail ||
-      'Failed to load forecast'
+      `Forecast error (${response.status}): ${detail}`
     );
   }
 
-  return data.forecast;
+  return Array.isArray(data.forecast)
+    ? data.forecast
+    : [];
 };
 
-export const getAccuracy = async (householdId: string) => {
+export const getAccuracy = async (
+  householdId: string,
+  period: ForecastPeriod = 'today'
+): Promise<number | null> => {
   const response = await fetch(
-    `${FORECAST_API_URL}/api/forecast/${householdId}/accuracy`
+    `${FORECAST_API_URL}/api/forecast/${encodeURIComponent(
+      householdId
+    )}/accuracy?period=${period}`
   );
 
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    const detail =
+      typeof data.detail === 'string'
+        ? data.detail
+        : JSON.stringify(
+            data.detail ?? 'Failed to load accuracy'
+          );
+
     throw new Error(
-      data.detail?.message ||
-      data.detail ||
-      'Failed to load accuracy'
+      `Accuracy error (${response.status}): ${detail}`
     );
   }
 
-  
-  return data.accuracy_percent as number | string;
+  const value = data.accuracy_percent;
+
+  if (
+    value === null ||
+    value === undefined ||
+    value === ''
+  ) {
+    return null;
+  }
+
+  const accuracy = Number(value);
+
+  return Number.isFinite(accuracy) &&
+    accuracy >= 0 &&
+    accuracy <= 100
+    ? accuracy
+    : null;
 };

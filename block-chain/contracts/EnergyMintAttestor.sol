@@ -12,6 +12,8 @@ contract EnergyMintAttestor {
 		bool executed;
 		uint256 approvalCount;
 		bytes data;
+		bool rejected;
+		uint256 rejectionCount;
 	}
 
 	mapping(uint256 => Claim) public claims;
@@ -22,10 +24,12 @@ contract EnergyMintAttestor {
 		require(isAttestor[msg.sender], "not an attestor");
 		_;
 	}
+
 	event ClaimSubmission(uint256 indexed claimId);
 	event ClaimApproval(uint256 indexed claimId, address indexed attestor);
 	event ClaimExecution(uint256 indexed claimId, address indexed household, uint256 energyAmount);
 	event ClaimApproved(uint256 indexed claimId, address indexed household, uint256 energyAmount);
+	event ClaimRejected(uint256 indexed claimId, address indexed household, uint256 energyAmount);
 
 	constructor(address _tokenAddress, address[] memory _attestors, uint256 _threshold) {
 		require(_tokenAddress != address(0), "invalid token address");
@@ -51,7 +55,9 @@ contract EnergyMintAttestor {
 			energyAmount: _energyAmount,
 			executed: false,
 			approvalCount: 0,
-			data: _data
+			data: _data,
+			rejected: false,
+			rejectionCount: 0
 		});
 		emit ClaimSubmission(claimId);
 	}
@@ -59,6 +65,7 @@ contract EnergyMintAttestor {
 	function approveClaim(uint256 claimId) external onlyAttestor {
 		Claim storage claim = claims[claimId];
 		require(claim.household != address(0), "claim does not exist");
+		require(!claim.rejected, "claim has been rejected");
 		require(!claim.executed, "claim already executed");
 		require(!hasAttested[claimId][msg.sender], "already attested");
 
@@ -66,7 +73,7 @@ contract EnergyMintAttestor {
 		claim.approvalCount += 1;
 
 		emit ClaimApproval(claimId, msg.sender);
-		if (claim.approvalCount >= threshold) {
+		if (claim.approvalCount == threshold) {
 			emit ClaimApproved(claimId, claim.household, claim.energyAmount);
 		}
 	}
@@ -74,6 +81,7 @@ contract EnergyMintAttestor {
 	function executeClaim(uint256 claimId) external {
 		Claim storage claim = claims[claimId];
 		require(claim.household != address(0), "claim does not exist");
+		require(!claim.rejected, "claim has been rejected");
 		require(!claim.executed, "claim already executed");
 		require(claim.approvalCount >= threshold, "not enough approvals");
 
@@ -85,4 +93,19 @@ contract EnergyMintAttestor {
 		emit ClaimExecution(claimId, claim.household, claim.energyAmount);
 	}
 
+	function rejectClaim(uint256 claimId) external onlyAttestor {
+		Claim storage claim = claims[claimId];
+		require(claim.household != address(0), "claim does not exist");
+		require(!claim.executed, "claim already executed");
+		require(!claim.rejected, "claim already rejected");
+		require(!hasAttested[claimId][msg.sender], "already attested");
+
+		hasAttested[claimId][msg.sender] = true;
+		claim.rejectionCount += 1;
+
+		if (claim.rejectionCount > attestors.length - threshold) {
+			claim.rejected = true;
+			emit ClaimRejected(claimId, claim.household, claim.energyAmount);
+		}
+	}
 }

@@ -25,7 +25,7 @@ const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMint
 let queue: Promise<void> = Promise.resolve();
 
 
-async function processClaim(message) {
+async function processClaim(message: string) {
 	try {
 		const { claimId, householdId, amount, epoch } = JSON.parse(message);
 		
@@ -37,7 +37,7 @@ async function processClaim(message) {
 			const jumpRatio = amount / previous;
 			if (jumpRatio > MAX_JUMP_RATIO) {
 				console.error(`[REJECTED] Claim amount ${amount} kW is an implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)}). ClaimId=${claimId}, HouseholdId=${householdId}`);
-				return;
+				return reject(claimId, `implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)})`);
 			}
 		}
 
@@ -53,6 +53,17 @@ async function processClaim(message) {
 		}
 	} catch (error) {
 		console.error(`[ERROR] Failed to process claim :`, error);
+	}
+}
+
+
+async function reject(claimId: string, reason: string) {
+	console.error(`[REJECTED] ${claimId}: ${reason}`);
+	try {
+		const tx = await minAttestorContract.rejectClaim(claimId);
+		await tx.wait();
+	} catch (err) {
+		console.error('[ERROR] rejectClaim failed:', err);
 	}
 }
 

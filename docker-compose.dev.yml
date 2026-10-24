@@ -127,8 +127,10 @@ services:
         condition: service_healthy
       deploy:
         condition: service_completed_successfully
+        restart: true
       hardhat:
         condition: service_healthy
+        restart: true
     environment:
       - ADMIN_API_URL=${ADMIN_API_URL}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}

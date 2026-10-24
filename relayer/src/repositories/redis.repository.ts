@@ -6,6 +6,8 @@ export const redisClient = createClient({
 	url: env.redisUrl
 });
 
+const PENDING_TTL = 24 * 3600; 
+
 redisClient.on('error', err => console.error('Redis error:', err));
 redisClient.on('connect', () => console.log('✅ Redis connected'));
 
@@ -24,8 +26,21 @@ export function getNetEnergybyHousehold(householdId: string) {
 	return redisClient.zScore('energy:net', householdId);
 }
 
-export function savePendingClaim(claimId: string, data: object, ttlSeconds = 3600) {
-	return redisClient.set(`energy:pending-claim:${claimId}`, JSON.stringify(data), { EX: ttlSeconds });
+export async function savePendingClaim(claimId: string, data: object): Promise<boolean> {
+	const ok = await redisClient.set(`energy:pending-claim:${claimId}`, JSON.stringify(data), { EX: PENDING_TTL, NX: true });
+	if (!ok) return false;
+	await redisClient.zAdd('energy:pending-claims', { score: Date.now(), value: claimId });
+	return true;
+}
+
+export async function takePendingClaim(claimId: string) {
+	const raw = await redisClient.getDel(`energy:pending-claim:${claimId}`);
+	await redisClient.zRem('energy:pending-claims', claimId);
+	return raw ? JSON.parse(raw) : null;
+}
+
+export function getStalePendingClaimIds(olderThanMs: number) {
+	return redisClient.zRangeByScore('energy:pending-claims', 0, Date.now() - olderThanMs);
 }
 
 export function getPendingClaim(claimId: string) {

@@ -10,8 +10,11 @@ const influxDB = new InfluxDB({ url, token });
 export const writeApi = influxDB.getWriteApi(org, bucket);
 const queryApi = influxDB.getQueryApi(org);
 
+const HOUSEHOLD_ID_RE = /^[A-Za-z0-9_-]+$/;
+const RANGE_RE = /^-\d+[smhdw]$/;
 
-export async function writeConsumption(householdId: string, consumption: number, ts: Date) {
+
+export async function writeConsumption(householdId: string, consumption: number, ts: Date, generation?: number) {
 	// Create a new InfluxDB point
 	// point means a single data record in InfluxDB, representing a measurement with associated tags and fields
 	// In this case, we create a point for the "energy" measurement, with tags for householdId and fields for consumption and generation
@@ -23,6 +26,7 @@ export async function writeConsumption(householdId: string, consumption: number,
 		.floatField('consumption', consumption)
 		.timestamp(ts);
 
+	if (generation !== undefined) point.floatField('generation', generation);
 	console.log('Writing consumption point:', point.toLineProtocol());
 
 	// Write the point to InfluxDB
@@ -31,6 +35,7 @@ export async function writeConsumption(householdId: string, consumption: number,
 	writeApi.writePoint(point);
 	await writeApi.flush();
 }
+
 
 export async function writeGeneration(householdId: string, generation: number, ts: Date) {
 	const point = new Point('energy')
@@ -44,7 +49,32 @@ export async function writeGeneration(householdId: string, generation: number, t
 	await writeApi.flush();
 }
 
+
+export async function writeClaimEvent(
+	householdId: string,
+	ts: Date,
+	status: string,
+	claimId: string,
+	generationClaimed: number,
+	reason?: string
+) {
+	const p = new Point('claim_events')
+		.tag('householdId', householdId)
+		.tag('status', status)
+		.stringField('claimId', claimId)
+		.floatField('generation_claimed', generationClaimed)
+		.timestamp(ts);
+
+	if (reason) p.stringField('reason', reason);
+
+	writeApi.writePoint(p);
+	await writeApi.flush();
+}
+
+
 export function queryHouseholdEnergy(householdId: string, from: string) {
+	if (!HOUSEHOLD_ID_RE.test(householdId)) throw new Error('invalid householdId');
+	if (!RANGE_RE.test(from)) throw new Error('invalid range');
 	// Construct a Flux query to retrieve energy data for the specified household and time range
 	// The query filters the data from the specified bucket, selects the "energy" measurement, and filters by householdId
 	// It also pivots the data to have a more convenient format for the client, with timestamps as rows and fields as columns
@@ -69,9 +99,29 @@ export function queryHouseholdEnergy(householdId: string, from: string) {
 	return queryApi.collectRows(flux);
 }
 
+
+export function queryClaimEvents(householdId: string, from: string, status?: string) {
+	if (!HOUSEHOLD_ID_RE.test(householdId)) throw new Error('invalid householdId');
+	if (!RANGE_RE.test(from)) throw new Error('invalid range');
+	if (status && !/^[a-z]+$/.test(status)) throw new Error('invalid status');
+ 
+	const statusFilter = status ? `|> filter(fn: (r) => r.status == "${status}")` : '';
+	const flux = `
+		from(bucket: "${bucket}")
+		|> range(start: ${from})
+		|> filter(fn: (r) => r._measurement == "claim_events")
+		|> filter(fn: (r) => r.householdId == "${householdId}")
+		${statusFilter}
+		|> pivot(rowKey: ["_time", "status"], columnKey: ["_field"], valueColumn: "_value")
+	`;
+	return queryApi.collectRows(flux);
+}
+
+
 export async function pingInflux() {
 	await queryApi.collectRows('buckets()');
 }
+
 
 export const isInfluxConnected = async () => {
 	try { await pingInflux(); return true; } catch { return false; }

@@ -21,10 +21,13 @@ export interface EnergySettlement {
 	timestamp: Date;
 }
 
-export function formatWatts(amount: bigint): string {
-  const kwh = Number(amount) / 1000
-  if (kwh >= 1)   return kwh.toFixed(2) + ' kWh'
-  return Number(amount).toFixed(0) + ' Wh'
+export function toKwh(amount: bigint): number {
+	return Number(ethers.formatUnits(amount, 18));
+}
+
+export function formatKwh(amount: bigint): string {
+	const kwh = toKwh(amount);
+	return kwh >= 1 ? `${kwh.toFixed(2)} kWh` : `${(kwh * 1000).toFixed(1)} Wh`;
 }
 
 

@@ -1,14 +1,13 @@
-
 import numpy as np
 import pandas as pd
 import torch
+
 
 from cache.redis_cache import get_json, set_json
 from core.model import pipeline
 from influxdb.client import InfluxDBService
 from config import (
     CONTEXT_HOURS,
-    FORECAST_HOURS,
     LOCAL_TIMEZONE,
     REDIS_FORECAST_TTL,
     REDIS_ENABLED,
@@ -16,7 +15,8 @@ from config import (
 
 influx = InfluxDBService()
 
-FORECAST_CACHE_KEY = "latest_v5"
+# Bumped from v5 so old cached (flat) forecasts are not served.
+FORECAST_CACHE_KEY = "latest_v7"
 
 # Forecast settings
 FORECAST_PERIODS = {
@@ -43,6 +43,20 @@ FORECAST_PERIODS = {
 }
 
 DAILY_FORECAST_POINTS = 30
+
+# Minimum hourly readings needed before a daily forecast is attempted.
+MIN_HISTORY_HOURS = 12
+
+# Hours of history needed before each period counts as a full forecast.
+# Below this, the forecast is labelled "initial".
+FULL_FORECAST_HOURS = {
+    "7days": 7 * 24,
+    "14days": 14 * 24,
+    "30days": 30 * 24,
+}
+
+# Number of hours held out when measuring accuracy for daily forecasts.
+BACKTEST_HOURS = 24
 
 
 # ------------------------------------------------------------
@@ -107,6 +121,23 @@ def _prepare_data(data):
 
 
 # ------------------------------------------------------------
+# Make sure the history is a clean hourly series
+# ------------------------------------------------------------
+
+def _to_hourly(data):
+    hourly = (
+        data.set_index("ds")[["consumption", "generation"]]
+        .resample("1h")
+        .sum(min_count=1)
+    )
+
+    # Fill short gaps (up to 3 hours); anything left becomes 0.
+    hourly = hourly.interpolate(limit=3, limit_direction="both").fillna(0)
+
+    return hourly.reset_index()
+
+
+# ------------------------------------------------------------
 # Generate a forecast for one energy column
 # ------------------------------------------------------------
 
@@ -157,6 +188,75 @@ def _forecast(data, column, points, frequency, start_time=None):
             .clip(0)
         ),
     })
+
+
+# ------------------------------------------------------------
+# Forecast hourly, then sum into daily totals
+# ------------------------------------------------------------
+
+def _daily_from_hourly(data, column, days, first_day):
+    """
+    Forecast hour by hour from the last reading, then sum the hours
+    into daily totals starting at `first_day` (tomorrow at midnight).
+    """
+    hourly_start = data["ds"].iloc[-1].floor("1h") + pd.Timedelta(hours=1)
+
+    # Hours between the last reading and the start of the first forecast day.
+    hours_to_first_day = max(
+        0,
+        int((first_day - hourly_start) / pd.Timedelta(hours=1)),
+    )
+
+    total_steps = hours_to_first_day + days * 24
+
+    hourly = _forecast(
+        data,
+        column,
+        total_steps,
+        "1h",
+        start_time=hourly_start,
+    )
+
+    daily = (
+        hourly.set_index("time")[["prediction", "lower", "upper"]]
+        .resample("1D")
+        .sum()
+        .reset_index()
+    )
+
+    return (
+        daily[daily["time"] >= first_day]
+        .head(days)
+        .reset_index(drop=True)
+    )
+
+
+# ------------------------------------------------------------
+# Label a forecast as "initial" or "full"
+# ------------------------------------------------------------
+
+def _apply_stage(df, period):
+    """
+    Adds forecast_stage ("initial" or "full") plus the hours collected
+    and required, so the app can show an "Initial forecast" notice
+    until there is enough history for the selected period.
+    """
+    df = df.copy()
+
+    if period not in FULL_FORECAST_HOURS:
+        df["forecast_stage"] = "full"
+        df["hours_collected"] = int(df["history_hours"].iloc[0])
+        df["hours_required"] = 0
+        return df
+
+    collected = int(df["history_hours"].iloc[0])
+    required = FULL_FORECAST_HOURS[period]
+
+    df["hours_collected"] = collected
+    df["hours_required"] = required
+    df["forecast_stage"] = "initial" if collected < required else "full"
+
+    return df
 
 
 # ------------------------------------------------------------
@@ -250,7 +350,7 @@ def _calculate_backtest_accuracy(
         )
 
     except Exception as e:
-        print(f"Backtest accuracy calculation failed: {e}")
+        print(f"Backtest accuracy calculation failed: {e}", flush=True)
         return None
 
     backtest_df = pd.DataFrame({
@@ -292,7 +392,7 @@ def get_forecast(
         frequency = "1h"
         cache_key = f"{FORECAST_CACHE_KEY}:today"
     else:
-        # All longer periods use the same daily forecast.
+        # All longer periods share the same 30-day daily forecast.
         points = DAILY_FORECAST_POINTS
         frequency = "1D"
         cache_key = f"{FORECAST_CACHE_KEY}:daily_shared"
@@ -324,6 +424,7 @@ def get_forecast(
                 if (
                     df["time"].iloc[0] == expected_start
                     and "accuracy" in df.columns
+                    and "history_hours" in df.columns
                     and len(df) >= points
                 ):
                     df["accuracy"] = (
@@ -336,7 +437,7 @@ def get_forecast(
                     if period != "today":
                         df = df.head(requested_points)
 
-                    return df.reset_index(drop=True)
+                    return _apply_stage(df, period).reset_index(drop=True)
 
     # --------------------------------------------------------
     # Fetch historical energy readings
@@ -353,51 +454,55 @@ def get_forecast(
         raise NotEnoughHistoryError()
 
     # --------------------------------------------------------
-    # Aggregate historical data
-    # --------------------------------------------------------
-
-    if frequency == "1D":
-        data = (
-            data.set_index("ds")[["consumption", "generation"]]
-            .resample("1D")
-            .sum(min_count=1)
-            .dropna(how="all")
-            .reset_index()
-        )
-
-        data[["consumption", "generation"]] = data[
-            ["consumption", "generation"]
-        ].fillna(0)
-
-    # --------------------------------------------------------
-    # Calculate backtest accuracy
-    # --------------------------------------------------------
-
-    accuracy = _calculate_backtest_accuracy(
-        data,
-        points,
-        frequency,
-    )
-
-    # --------------------------------------------------------
     # Forecast consumption and generation
     # --------------------------------------------------------
 
-    consumption = _forecast(
-        data,
-        "consumption",
-        points,
-        frequency,
-        start_time=expected_start,
-    )
+    if frequency == "1D":
+        # Daily periods: keep the history hourly so the model can see
+        # the day/night cycle, forecast hourly, then sum into days.
+        data = _to_hourly(data)
 
-    generation = _forecast(
-        data,
-        "generation",
-        points,
-        frequency,
-        start_time=expected_start,
-    )
+        if len(data) < MIN_HISTORY_HOURS:
+            raise NotEnoughHistoryError(
+                collected=len(data),
+                required=MIN_HISTORY_HOURS,
+            )
+
+        accuracy = _calculate_backtest_accuracy(
+            data,
+            BACKTEST_HOURS,
+            "1h",
+        )
+
+        consumption = _daily_from_hourly(
+            data, "consumption", points, expected_start
+        )
+        generation = _daily_from_hourly(
+            data, "generation", points, expected_start
+        )
+
+    else:
+        accuracy = _calculate_backtest_accuracy(
+            data,
+            points,
+            frequency,
+        )
+
+        consumption = _forecast(
+            data,
+            "consumption",
+            points,
+            frequency,
+            start_time=expected_start,
+        )
+
+        generation = _forecast(
+            data,
+            "generation",
+            points,
+            frequency,
+            start_time=expected_start,
+        )
 
     # --------------------------------------------------------
     # Combine forecast results
@@ -413,7 +518,7 @@ def get_forecast(
         "generation_upper": generation["upper"],
     })
 
-    # Daily net energy: generation minus consumption.
+    # Net energy: generation minus consumption.
     result["energy_balance"] = (
         result["predicted_generation"]
         - result["predicted_consumption"]
@@ -432,6 +537,9 @@ def get_forecast(
     )
 
     result["accuracy"] = accuracy
+
+    # How much history the model had (used to label initial vs full).
+    result["history_hours"] = int(len(data))
 
     # --------------------------------------------------------
     # Cache the complete forecast
@@ -466,9 +574,9 @@ def get_forecast(
 
     # Return the requested range without changing the shared daily forecast.
     if period != "today":
-        return result.head(requested_points).reset_index(drop=True)
+        result = result.head(requested_points)
 
-    return result
+    return _apply_stage(result, period).reset_index(drop=True)
 
 
 # ------------------------------------------------------------
@@ -478,7 +586,7 @@ def get_forecast(
 def display_forecast(household_id, period="today"):
 
     try:
-        result = get_forecast(household_id, period=period)
+        result = get_forecast(household_id, period=period, use_cache=False)
 
     except NotEnoughHistoryError as e:
         print(f"\nNo forecast available for '{household_id}'.")
@@ -549,6 +657,14 @@ def display_forecast(household_id, period="today"):
     print("                  FORECAST COMPLETE")
     print("=" * 70)
 
-
+    if not data.empty:
+        daily = (
+            data.set_index("ds")[["consumption", "generation"]]
+            .resample("1D")
+            .sum()
+            .tail(14)
+            .round(3)
+        )
+       
 if __name__ == "__main__":
     display_forecast("HH-5639", period="7days")

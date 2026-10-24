@@ -16,6 +16,11 @@
         </button>
       </div>
 
+      <div v-if="isInitial" class="initial-banner" role="status">
+      <strong>Initial forecast</strong>
+       <span>{{ initialMessage }}</span>
+      </div>
+
       <div class="chart-scroll">
         <div class="chart-inner" :style="{ minWidth: chartMinWidth }">
           <Bar :key="chartKey" :data="chartData" :options="chartOptions" />
@@ -115,6 +120,26 @@ function hourLabel(time: string): string | string[] {
 
   return [weekday, String(date.getDate())];
 }
+
+// The backend marks 7/14/30 day forecasts as "initial" until there is
+// enough history. Every row carries the same stage, so read the first one.
+const firstRow = computed(() => hours.value[0] as any);
+
+const isInitial = computed(
+  () =>
+    period.value !== 'today' &&
+    firstRow.value?.forecast_stage === 'initial'
+);
+
+function formatHours(h: number): string {
+  return h >= 48 ? `${Math.round(h / 24)} days` : `${Math.round(h)} hr`;
+}
+
+const initialMessage = computed(() => {
+  const row = firstRow.value;
+  if (!row) return '';
+  return `Based on ${formatHours(row.hours_collected ?? 0)} of data. A full forecast needs ${formatHours(row.hours_required ?? 0)}.`;
+});
 
 // Each bar gets a fixed slot. Few bars fill the card; many bars scroll sideways.
 // Wide enough for three-decimal labels such as "+1.088".
@@ -371,5 +396,22 @@ const chartOptions = computed(() => {
   .chart-inner {
     height: 280px;
   }
+}
+
+.initial-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(var(--ion-color-warning-rgb, 255, 196, 9), 0.15);
+  color: var(--ion-text-color);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.initial-banner strong {
+  font-size: 13px;
 }
 </style>

@@ -209,7 +209,7 @@ export function useEnergyForecast() {
 
         if (accuracy.value === null) {
           console.warn(
-            'The accuracy endpoint returned no valid percentage:',
+            'Forecast accuracy is not available yet.',
             result
           );
         }

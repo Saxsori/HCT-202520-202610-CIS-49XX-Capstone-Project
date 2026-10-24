@@ -40,7 +40,7 @@
             color="warning"
             class="accuracy-badge"
           >
-            Initial Forecast
+            Initial Forecast 
           </ion-badge>
 
           <ion-badge

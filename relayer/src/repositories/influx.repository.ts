@@ -72,6 +72,19 @@ export async function writeClaimEvent(
 }
 
 
+export async function writeEnergySettlement(from: string, to: string, amount: number, price: number, timestamp: Date) {
+	const p = new Point('energy_settlements')
+		.tag('from', from)
+		.tag('to', to)
+		.floatField('amount', amount)
+		.floatField('price', price)
+		.timestamp(timestamp);
+
+	writeApi.writePoint(p);
+	await writeApi.flush();
+}
+
+
 export function queryHouseholdEnergy(householdId: string, from: string) {
 	if (!HOUSEHOLD_ID_RE.test(householdId)) throw new Error('invalid householdId');
 	if (!RANGE_RE.test(from)) throw new Error('invalid range');

@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 import { minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader } from '../repositories/blockchain.repository';
 import { reverseResolveHouseholdId } from '../repositories/wallet.repository';
-import { finalizeClaim, ClaimStatus  } from '../services/energy.service';
+import { finalizeClaim, ClaimStatus  } from '../services/claim.service';
 
 const toHex = (claimId: bigint) => ethers.toBeHex(claimId, 32);
 const logErr = (e: any) => console.error('[ClaimListener]', e.message);
@@ -91,32 +91,3 @@ export function startTokenMintListener(provider: ethers.Provider) {
 	console.log('[TokenMintListener] listening for Minted events...');
 }
 
-
-// Handles claims nobody finished (no votes, or events missed while the relayer was down)
-const EXPIRY_MS = 10 * 60 * 1000; // epoch length + attestation time; must be < PENDING_TTL_SECONDS
-const SWEEP_EVERY_MS = 60 * 1000;
-
-// This function periodically checks for stale pending claims and finalizes them based on their on-chain status
-// It ensures that claims that have not been executed or rejected within the expected time frame are marked as expired or failed
-// This is important for maintaining the integrity of the claim processing system and ensuring that all claims are eventually resolved
-export function startClaimSweeper() {
-	setInterval(async () => {
-		try {
-			const { getStalePendingClaimIds } = await import('../repositories/redis.repository');
-			for (const id of await getStalePendingClaimIds(EXPIRY_MS)) {
-				const onchain = await minAttestorContractReader.claims(id);
- 
-				let status: ClaimStatus;
-				let reason: string | undefined;
-				if (onchain.household === ethers.ZeroAddress) { status = 'failed'; reason = 'claim never reached the chain'; }
-				else if (onchain.executed) status = 'executed';
-				else if (onchain.rejected) status = 'rejected';
-				else { status = 'expired'; reason = 'no attestation within window'; }
- 
-				await finalizeClaim(id, status, reason);
-			}
-		} catch (err: any) {
-			console.error('[Sweeper]', err.message);
-		}
-	}, SWEEP_EVERY_MS);
-}

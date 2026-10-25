@@ -36,6 +36,7 @@ export async function simpleGreedyMatch(
 		const fromAddress = ethers.getAddress((await resolveId(surplusClone[s].id)).wallet_address);
 		const toAddress = ethers.getAddress((await resolveId(deficitClone[d].id)).wallet_address);
 
+		console.log(`Matching ${tradeAmount} from ${surplusClone[s].id} to ${deficitClone[d].id} at price ${clearingPrice} amount=${tradeAmount}`);
 		matches.push({
 			from: fromAddress,
 			to: toAddress,

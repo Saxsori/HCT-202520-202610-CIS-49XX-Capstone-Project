@@ -7,7 +7,8 @@ import { pingInflux } from './repositories/influx.repository';
 import { env } from './config/env';
 import { app } from './app';
 import { connectRedis } from './repositories/redis.repository';
-import { startClaimSweeper } from './listeners/mint.listener';
+import { startClaimSweeper } from './services/claim.service';
+import { startEnergyMatchSettledListener } from './listeners/settle.listener';
 
 
 const WATCHDOG_INTERVAL_MS = 5000;
@@ -82,10 +83,12 @@ async function startServer() {
 		console.log(`   curl http://localhost:${env.port}/energy/test?from=-1h`);
 	});
 
+
 	// start mint listener for attestation contract
 	startMintExecutionListener(provider);
 	startMintApproverListener(provider);
 	startTokenMintListener(provider);
+	startEnergyMatchSettledListener(provider);
 	startChainWatchdog();
 	startClaimSweeper();
 
@@ -102,3 +105,4 @@ startServer().catch(err => {
 	console.error('Fatal error starting server:', err);
 	process.exit(1);
 });
+

@@ -6,6 +6,8 @@ import LoginPage from '@/views/LoginPage.vue';
 import EnergyForcast from '@/views/EnergyForcast.vue';
 import AIRecommendations from '@/views/AIRecommendations.vue';
 import RankingPage from '@/views/RankingPage.vue';
+import WalletPage from '@/views/WalletPage.vue';
+import SettingsPage from '@/views/SettingsPage.vue';
 import TabsPage from '@/components/TabsPage.vue';
 import { registerAuthGuard } from './guards';
 
@@ -44,6 +46,14 @@ const routes: Array<RouteRecordRaw> = [
 			{
 				path: 'forecast',
 				component: EnergyForcast,
+			},
+			{
+				path: 'wallet',
+				component: WalletPage,
+			},
+			{
+				path: 'settings',
+				component: SettingsPage,
 			}
 		],
 	},

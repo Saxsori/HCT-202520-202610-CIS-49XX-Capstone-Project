@@ -1,21 +1,45 @@
 <template>
-  <ion-card>
+  <ion-card class="flow-card">
     <ion-card-content>
-      <p class="eyebrow">TODAY'S ENERGY FLOW</p>
-      <div class="chart-wrap" v-if="latestData">
-        <Line :key="chartKey" :data="chartData" :options="chartOptions" />
+      <header class="head">
+        <div class="head-text">
+          <h3 class="title">Energy flow</h3>
+          <p class="subtitle">Last 5 minutes</p>
+        </div>
+
+        <div v-if="last" class="stats">
+          <div class="stat">
+            <span class="swatch gen" />
+            <div>
+              <span class="stat-label">Generation</span>
+              <strong class="stat-value">{{ fmt(last.gen) }}<em>kW</em></strong>
+            </div>
+          </div>
+          <div class="stat">
+            <span class="swatch cons" />
+            <div>
+              <span class="stat-label">Consumption</span>
+              <strong class="stat-value">{{ fmt(last.cons) }}<em>kW</em></strong>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div v-if="points.length" class="chart-wrap">
+        <Line :data="chartData" :options="chartOptions" />
       </div>
-	  <p v-else style="color: var(--ion-color-medium)">No data available</p>
+      <p v-else class="empty">Waiting for live data…</p>
     </ion-card-content>
   </ion-card>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { IonCard, IonCardContent } from '@ionic/vue';
 import {
   Chart as ChartJS, Title, Tooltip, Legend, LineElement,
   CategoryScale, LinearScale, Filler, PointElement,
+  type ChartData, type ChartOptions,
 } from 'chart.js';
 import { Line } from 'vue-chartjs';
 import { getCssVar } from '@/utils/theme';
@@ -23,74 +47,100 @@ import { useHouseholdWebSocket } from '@/composables/useHouseholdWebSocket';
 import { useAuth } from '@/composables/useAuth';
 
 ChartJS.register(Title, Tooltip, Legend, LineElement, Filler, CategoryScale, LinearScale, PointElement);
+
+/* ---------- data source (the composable owns the shared socket and the 5-minute cache) ---------- */
 const { user } = useAuth();
 const householdId = ref(user?.value?.household_id || '');
+const { history } = useHouseholdWebSocket(householdId, import.meta.env.VITE_ENERGYHUB_URL!);
 
-const { latestData } = useHouseholdWebSocket(householdId.value, import.meta.env.VITE_ENERGYHUB_URL!);
+const points = history;
+const last = computed(() => points.value[points.value.length - 1]);
 
+/* ---------- theme reactivity (light/dark switch redraws colours) ---------- */
+const themeTick = ref(0);
+const bumpTheme = () => nextTick(() => { themeTick.value++; });
 
-const labels = ref<string[]>([]);
-const generationData = ref<number[]>([]);
-const consumptionData = ref<number[]>([]);
-const chartKey = ref(0);
+let mediaQuery: MediaQueryList | null = null;
+let observer: MutationObserver | null = null;
 
-watch(
-	() => [latestData.value?.generation, latestData.value?.consumption] as const,
-	([gen, cons]) => {
-		if (gen == null || cons == null) return;
-		const t = new Date().toLocaleTimeString();
-		labels.value = [...labels.value, t].slice(-20);
-		generationData.value = [...generationData.value, Number(gen)].slice(-20);
-		consumptionData.value = [...consumptionData.value, Number(cons)].slice(-20);
-		chartKey.value++;
-	}
-);
+onMounted(() => {
+	mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+	mediaQuery.addEventListener('change', bumpTheme);
 
-const chartData = computed(() => {
+	observer = new MutationObserver(bumpTheme);
+	observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+});
+
+onBeforeUnmount(() => {
+	mediaQuery?.removeEventListener('change', bumpTheme);
+	observer?.disconnect();
+});
+
+/* ---------- chart ---------- */
+const fmt = (n: number) => n.toFixed(2);
+const timeLabel = (t: number) =>
+	new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+const gradient = (ctx: any, rgb: string, top: number) => {
+	const { chart } = ctx;
+	const area = chart.chartArea;
+	if (!area) return 'transparent'; // first layout pass has no chartArea yet
+	const g = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+	g.addColorStop(0, `rgba(${rgb}, ${top})`);
+	g.addColorStop(1, `rgba(${rgb}, 0)`);
+	return g;
+};
+
+const chartData = computed<ChartData<'line'>>(() => {
+	themeTick.value; // re-evaluate on theme change
+
 	const primary = getCssVar('--ion-color-primary', '#497d00');
 	const primaryRgb = getCssVar('--ion-color-primary-rgb', '73,125,0');
-	const mediumRgb = getCssVar('--ion-color-medium-rgb', '115,115,115');
-	const background = getCssVar('--ion-background-color', '#ffffff');
+	const danger = getCssVar('--ion-color-danger', '#e7000b');
+	const dangerRgb = getCssVar('--ion-color-danger-rgb', '231,0,11');
+	const background = getCssVar('--ion-card-background', getCssVar('--ion-background-color', '#ffffff'));
+
+	const lastIndex = points.value.length - 1;
+	const lastPointRadius = (ctx: any) => (ctx.dataIndex === lastIndex ? 4 : 0);
 
 	return {
-		labels: labels.value,
+		labels: points.value.map(p => timeLabel(p.t)),
 		datasets: [
 			{
 				label: 'Generation',
-				data: generationData.value,
+				data: points.value.map(p => p.gen),
 				borderColor: primary,
-				borderWidth: 2.5,
-				backgroundColor: (ctx: any) => {
-					const g = ctx.chart.ctx.createLinearGradient(0, 0, 0, 180);
-					g.addColorStop(0, `rgba(${primaryRgb}, 0.35)`);
-					g.addColorStop(1, `rgba(${primaryRgb}, 0)`);
-					return g;
-				},
-				tension: 0.5,
+				borderWidth: 2,
+				backgroundColor: (ctx: any) => gradient(ctx, primaryRgb, 0.3),
 				fill: true,
-				pointRadius: (ctx: any) => ctx.dataIndex === ctx.dataset.data.length - 1 ? 5 : 0,
+				tension: 0.4,
+				pointRadius: lastPointRadius,
+				pointHoverRadius: 5,
 				pointBackgroundColor: primary,
 				pointBorderColor: background,
 				pointBorderWidth: 2,
-				pointHoverRadius: 6,
 			},
 			{
 				label: 'Consumption',
-				data: consumptionData.value,
-				borderColor: `rgba(${mediumRgb}, 0.6)`,
-				borderWidth: 1.5,
-				borderDash: [6, 4],
-				backgroundColor: 'transparent',
-				tension: 0.5,
-				fill: false,
-				pointRadius: 0,
-				pointHoverRadius: 4,
+				data: points.value.map(p => p.cons),
+				borderColor: danger,
+				borderWidth: 2,
+				backgroundColor: (ctx: any) => gradient(ctx, dangerRgb, 0.12),
+				fill: true,
+				tension: 0.4,
+				pointRadius: lastPointRadius,
+				pointHoverRadius: 5,
+				pointBackgroundColor: danger,
+				pointBorderColor: background,
+				pointBorderWidth: 2,
 			},
 		],
 	};
 });
 
-const chartOptions = computed(() => {
+const chartOptions = computed<ChartOptions<'line'>>(() => {
+	themeTick.value;
+
 	const medium = getCssVar('--ion-color-medium', '#737373');
 	const cardBg = getCssVar('--ion-card-background', '#ffffff');
 	const text = getCssVar('--ion-text-color', '#0a0a0a');
@@ -98,15 +148,13 @@ const chartOptions = computed(() => {
 
 	return {
 		responsive: true,
-		maintainAspectRatio: true,
-		aspectRatio: 3.5,
-		animation: { duration: 600, easing: 'easeInOutQuart' as const },
+		maintainAspectRatio: false, // height comes from .chart-wrap, so it adapts to the screen
+		animation: { duration: 350 },
+		interaction: { mode: 'index', intersect: false },
+		layout: { padding: { top: 6, right: 6 } },
 		plugins: {
-			legend: {
-				display: true,
-				position: 'bottom' as const,
-				labels: { color: medium, boxWidth: 24, boxHeight: 2, padding: 16 },
-			},
+			legend: { display: false }, // the header stats double as the legend
+			title: { display: false },
 			tooltip: {
 				backgroundColor: cardBg,
 				borderColor: border,
@@ -114,23 +162,25 @@ const chartOptions = computed(() => {
 				titleColor: medium,
 				bodyColor: text,
 				padding: 10,
-				callbacks: { label: (ctx: any) => ` ${ctx.parsed.y} kWh` },
-			},
-			title: {
-				display: false
+				boxPadding: 4,
+				usePointStyle: true,
+				callbacks: {
+					label: (ctx: any) => ` ${ctx.dataset.label}: ${Number(ctx.parsed.y).toFixed(2)} kW`,
+				},
 			},
 		},
 		scales: {
 			x: {
-				grid: { color: border },
-				ticks: { color: medium, maxTicksLimit: 6 },
+				grid: { display: false },
 				border: { display: false },
+				ticks: { color: medium, maxTicksLimit: 4, maxRotation: 0, autoSkip: true, font: { size: 10 } },
 			},
 			y: {
 				beginAtZero: true,
-				grid: { color: border },
-				ticks: { color: medium, maxTicksLimit: 4, callback: (v: any) => `${v} kW` },
+				grace: '10%',
+				grid: { color: border, drawTicks: false },
 				border: { display: false },
+				ticks: { color: medium, maxTicksLimit: 4, padding: 8, font: { size: 10 } },
 			},
 		},
 	};
@@ -138,7 +188,95 @@ const chartOptions = computed(() => {
 </script>
 
 <style scoped>
-.eyebrow { font-size: 10px; color: var(--ion-color-medium); letter-spacing: 1px; margin: 0 0 10px; }
-.chart-wrap { width: 100%; max-height: 180px; overflow: hidden; }
-.chart-wrap canvas { width: 100% !important; max-height: 180px !important; }
+.flow-card ion-card-content {
+	padding: 16px;
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px 20px;
+	margin-bottom: 14px;
+}
+
+.title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--ion-text-color);
+}
+
+.subtitle {
+	margin: 2px 0 0;
+	font-size: 12px;
+	color: var(--ion-color-medium);
+}
+
+.stats {
+	display: flex;
+	gap: 20px;
+}
+
+.stat {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.swatch {
+	width: 4px;
+	height: 28px;
+	border-radius: 2px;
+	flex-shrink: 0;
+}
+.swatch.gen { background: var(--ion-color-primary); }
+.swatch.cons { background: var(--ion-color-danger); }
+
+.stat-label {
+	display: block;
+	font-size: 11px;
+	color: var(--ion-color-medium);
+}
+
+.stat-value {
+	font-size: 18px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--ion-text-color);
+}
+
+.stat-value em {
+	margin-left: 3px;
+	font-size: 11px;
+	font-style: normal;
+	font-weight: 500;
+	color: var(--ion-color-medium);
+}
+
+/* The wrapper owns the height; Chart.js fills it (maintainAspectRatio: false) */
+.chart-wrap {
+	position: relative;
+	width: 100%;
+	height: 200px;
+}
+
+.empty {
+	margin: 0;
+	padding: 48px 0;
+	text-align: center;
+	color: var(--ion-color-medium);
+}
+
+@media (min-width: 768px) {
+	.flow-card ion-card-content { padding: 20px 24px; }
+	.chart-wrap { height: 280px; }
+}
+
+/* Narrow phones: stack the two stats evenly under the title */
+@media (max-width: 420px) {
+	.stats { width: 100%; justify-content: space-between; gap: 12px; }
+	.stat-value { font-size: 16px; }
+}
 </style>

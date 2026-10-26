@@ -72,3 +72,15 @@ export async function clearPendingMatches(): Promise<void> {
     await redisClient.del('energy:pending:matches');
 }
 
+export async function removeNetEnergy(ids: string[]) {
+	if (ids.length === 0) return;
+	await redisClient.zRem('energy:net', ids);
+}
+
+export const setLastConsumption = (id: string, v: number) =>
+  redisClient.set(`energy:consumption:${id}`, String(v), { EX: 600 });
+
+export async function getLastConsumption(id: string) {
+  const v = await redisClient.get(`energy:consumption:${id}`);
+  return v ? Number(v) : 0;
+}

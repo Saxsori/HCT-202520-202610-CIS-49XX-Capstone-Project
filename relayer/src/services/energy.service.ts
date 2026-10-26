@@ -4,7 +4,7 @@ import { EnergyUpdate } from '../types/energy.types';
 import { currentEpoch, computeClaimId } from '../utils/claim';
 import { resolveHouseholdIdToAddress } from '../repositories/wallet.repository';
 import { relayerSigner, tokenContractWritter, minAttestorContractWritter } from '../repositories/blockchain.repository';
-import { setNetEnergy, savePendingClaim, publishProductionClaim } from '../repositories/redis.repository';
+import { setNetEnergy, savePendingClaim, publishProductionClaim, setLastConsumption } from '../repositories/redis.repository';
 import { queryHouseholdEnergy, writeConsumption } from '../repositories/influx.repository';
 import { sendEnergyUpdate } from '../sockets';
 import { finalizeClaim } from './claim.service';
@@ -12,14 +12,22 @@ import { finalizeClaim } from './claim.service';
 
 export async function ingestEnergyUpdate(update: EnergyUpdate): Promise<Date> {
 	const ts = update.timestamp ? new Date(update.timestamp) : new Date();
+	const isProsumer = update.generation > 0;
 
+	if (isProsumer) {
+		// Prosumer: don't send to matching yet. Just remember the consumption.
+		// The Minted listener will compute net = generation - consumption after attestation.
+		await setLastConsumption(update.householdId, update.consumption);
+	} else {
+		// Consumer: no attestation needed, enters matching now as a pure deficit.
+		await setNetEnergy(update.householdId, -update.consumption);
+	}
 	// ? consumption/deficit: no attestation needed, we can send it to the matching engine directly
 	// Update net energy in Redis sorted set for matching engine
 	// The score is negative consumption to prioritize households with lower consumption in the matching engine
 	// This allows the matching engine to efficiently find households with surplus energy to match with those in need
 	// The householdId is used as the value in the sorted set, allowing us to quickly retrieve the household with the lowest consumption when needed
 	// Using a sorted set in Redis provides O(log(N)) complexity for insertion and retrieval, making it efficient for real-time energy matching scenarios
-	await setNetEnergy(update.householdId, -update.consumption);
 	await writeConsumption(update.householdId, update.consumption, ts, update.generation > 0 ? undefined : 0);
 	sendEnergyUpdate(update.householdId, {
 		householdId: update.householdId,
@@ -28,11 +36,13 @@ export async function ingestEnergyUpdate(update: EnergyUpdate): Promise<Date> {
 	});
 
 	// ? production/surplus: we need to attest the energy surplus before sending it to any where else
-	if (update.generation > 0) {
+	if (isProsumer) {
 		try {
 			await submitProductionClaim(update, ts);
 		} catch (err: any) {
 			console.error('[Relayer] production claim failed:', err.message);
+			// Claim failed, so no Minted event will come. Count the household as a pure deficit instead.
+			await setNetEnergy(update.householdId, -update.consumption);
 		}
 	}
 	return ts;

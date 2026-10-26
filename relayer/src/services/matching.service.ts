@@ -1,22 +1,36 @@
-import { getAllNetEnergy, getPendingMatches, savePendingMatches, clearPendingMatches } from '../repositories/redis.repository';
+import { getAllNetEnergy, getPendingMatches, savePendingMatches, clearPendingMatches, removeNetEnergy } from '../repositories/redis.repository';
 import { submitBatchForSettlement } from './settlement.service';
 import { simpleGreedyMatch } from '../utils/matching.algo';
 import { ResolvedMatch } from '../types/trade-match.types';
 import { relayerSigner } from '../repositories/blockchain.repository';
+import { ethers } from 'ethers';
+import { flushInflux, writeResidual } from '../repositories/influx.repository';
 
 
+const EXPORT_CAP_KWH = Number(process.env.EXPORT_CAP_KWH ?? 1.0);
 let lastBatchTimestamp = Date.now();
+
+const STEP_MS = Number(process.env.STEP_SECONDS ?? 60) * 1000;
+const MATCH_DELAY_MS = Number(process.env.MATCH_DELAY_SECONDS ?? 25) * 1000;
+
+// ms until the next "boundary + delay" moment
+function msUntilNextRun() {
+	const phase = Date.now() % STEP_MS;
+	return phase < MATCH_DELAY_MS ? MATCH_DELAY_MS - phase : STEP_MS - phase + MATCH_DELAY_MS;
+}
 
 export async function runMatchingEngine() {
 	console.log('[START] Matching engine started- will run every 30 seconds');
 
 	while (true) {
 		try {
-			const startTime = Date.now();
+			await new Promise(r => setTimeout(r, msUntilNextRun()));
 
 			// 1. Fetch all current net values from Redis
 			const allNodes = await getAllNetEnergy();
-			if (allNodes.length === 0) return;
+			if (allNodes.length === 0) continue; 
+			
+			await removeNetEnergy(allNodes.map(n => n.value)); // Clear the net energy values after fetching to avoid reprocessing the same data in the next run
 
 			// 2. Separate surplus (net > 0) and deficit (net <= 0) nodes
 			const surplus: { id: string; amount: number }[] = [];
@@ -32,16 +46,37 @@ export async function runMatchingEngine() {
 			for (const node of allNodes) {
 				const amount = node.score;
 				if (amount > 0) surplus.push({ id: node.value, amount });
-				else deficit.push({ id: node.value, amount: Math.abs(amount) });
+				else if (amount < 0) deficit.push({ id: node.value, amount: Math.abs(amount) });
 			}
 
 			console.log('Surplus nodes:', surplus);
 			console.log('Deficit nodes:', deficit);
 
-			// 3. Run the matching algorithm
+			// 3. Match
 			const result: ResolvedMatch[] = await simpleGreedyMatch(surplus, deficit);
+			console.log('Matches found:', result.length);
 
-			console.log('Matches found:', result);
+
+			// 4. Grid residual: what was NOT traded
+			const sold = new Map<string, number>();
+			const bought = new Map<string, number>();
+			for (const m of result) {
+				const a = Number(ethers.formatUnits(m.amount, 18));
+				sold.set(m.fromHouseholdId, (sold.get(m.fromHouseholdId) ?? 0) + a);
+				bought.set(m.toHouseholdId, (bought.get(m.toHouseholdId) ?? 0) + a);
+			}
+
+			const now = new Date();
+			for (const s of surplus) {
+				const left = Math.max(0, s.amount - (sold.get(s.id) ?? 0));
+				const exp = Math.min(left, EXPORT_CAP_KWH);
+				writeResidual(s.id, { import: 0, export: exp, curtail: left - exp }, now);
+			}
+			for (const d of deficit) {
+				const left = Math.max(0, d.amount - (bought.get(d.id) ?? 0));
+				writeResidual(d.id, { import: left, export: 0, curtail: 0 }, now);
+			}
+			await flushInflux();
 
 			// 4. DO NOT submit yet. Store matches temporarily.
 			if (result.length > 0) {
@@ -49,10 +84,6 @@ export async function runMatchingEngine() {
 			    // We'll store them in a temporary store (e.g., another Redis list or in-memory array).
 			    await storeMatchesForBatching(result);
 			}
-			// it will wait for 15 seconds before the next run to avoid overwhelming the system and to allow for new data to come in.
-			const elapsed = Date.now() - startTime;
-			const delay = Math.max(0, 15000 - elapsed);
-			await new Promise(resolve => setTimeout(resolve, delay));
 		} catch (err) {
 			relayerSigner.reset();
 			console.error('[ERROR] Matching engine error:', err);
@@ -61,6 +92,7 @@ export async function runMatchingEngine() {
 		}
 	}
 }
+
 
 async function storeMatchesForBatching(newMatches: ResolvedMatch[]) {
     // 1. Get pending matches from our temporary store

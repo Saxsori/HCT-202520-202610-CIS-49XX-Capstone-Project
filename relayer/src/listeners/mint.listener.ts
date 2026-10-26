@@ -2,6 +2,7 @@ import { ethers } from 'ethers';
 import { minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader } from '../repositories/blockchain.repository';
 import { reverseResolveHouseholdId } from '../repositories/wallet.repository';
 import { finalizeClaim, ClaimStatus  } from '../services/claim.service';
+import { getLastConsumption, setNetEnergy } from '../repositories/redis.repository';
 
 const toHex = (claimId: bigint) => ethers.toBeHex(claimId, 32);
 const logErr = (e: any) => console.error('[ClaimListener]', e.message);
@@ -73,6 +74,9 @@ export function startTokenMintListener(provider: ethers.Provider) {
 				const amountKw = Number(ethers.formatUnits(amount, 18));
 				const household = await reverseResolveHouseholdId(to);
 				const householdId = household.household_id;
+				
+				const cons = await getLastConsumption(householdId);
+				await setNetEnergy(householdId, amountKw - cons);
 
 				console.log(`[TokenMintListener] confirmed surplus for ${householdId}: +${amountKw}kW (minted to ${to})`);
 			} catch (err: any) {

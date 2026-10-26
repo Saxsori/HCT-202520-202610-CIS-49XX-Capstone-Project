@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Simulate 5 households (2 consumers, 3 prosumers) sending energy status
-to the Node.js Express server (POST /energy).
+Simulate a household sending energy status to the Node.js Express server (POST /energy).
+1 step = 1 simulated hour, so kW values equal kWh per step.
 """
 import os
 import sys
 import time
+import math
 import random
 import requests
 from datetime import datetime, timezone
@@ -15,7 +16,11 @@ from datetime import datetime, timezone
 SERVER_URL = os.environ.get("RELAYER_URL_DOCKER", "http://relayer:3000/energy")
 HOUSEHOLD_ID = os.environ.get("HOUSEHOLD_ID")
 HOUSEHOLD_TYPE = os.environ.get("HOUSEHOLD_TYPE", "consumer").lower()
-SEND_INTERVAL = float(os.environ.get("SEND_INTERVAL_SECONDS", 100))
+
+# real seconds per simulated hour (60 = 1 real minute is 1 simulated hour)
+STEP_SECONDS = float(os.environ.get("SEND_INTERVAL_SECONDS", 60))
+PV_PEAK_KW = float(os.environ.get("PV_PEAK_KW", 4.0))      # prosumer panel size
+LOAD_SCALE = float(os.environ.get("LOAD_SCALE", 1.0))      # make a household bigger/smaller
 
 
 def validate_config():
@@ -27,33 +32,41 @@ def validate_config():
         sys.exit(1)
 
 
-def generate_energy_data():
-	"""Generate realistic consumption and generation values in kW."""
-
-	if HOUSEHOLD_TYPE == "consumer":
-		consumption = round(random.uniform(0.5, 3.0), 2)
-		generation = 0.0
-	else:
-		consumption = round(random.uniform(0.5, 2.5), 2)
-		surplus = round(random.uniform(0.2, 2.0), 2)
-		generation = round(consumption + surplus, 2)
-		
-	return consumption, generation
+def sim_hour():
+    """Simulated hour of day (0-23). Derived from the wall clock, so all containers agree."""
+    return int(time.time() // STEP_SECONDS) % 24
 
 
-def send_energy_status(consumption, generation, timestamp):
-    """Send POST request to /energy endpoint."""
+def bump(h, center, width):
+    return math.exp(-((h - center) ** 2) / (2 * width ** 2))
+
+
+def generate_energy_data(h):
+    """Realistic consumption and generation (kW for one simulated hour)."""
+    # Load: small base + morning peak (8h) + evening peak (19h), with noise
+    load = 0.4 + 0.8 * bump(h, 8, 1.5) + 1.5 * bump(h, 19, 2.0)
+    consumption = round(load * LOAD_SCALE * random.uniform(0.85, 1.15), 2)
+
+    generation = 0.0
+    if HOUSEHOLD_TYPE == "prosumer":
+        # PV: zero at night, bell shape peaking at 12h, random cloud factor
+        sun = max(0.0, math.sin(math.pi * (h + 0.5 - 6) / 12))
+        generation = round(PV_PEAK_KW * sun * random.uniform(0.6, 1.0), 2)
+
+    return consumption, generation
+
+
+def send_energy_status(consumption, generation, timestamp, h):
     payload = {
         "householdId": HOUSEHOLD_ID,
         "consumption": consumption,
         "generation": generation,
         "timestamp": timestamp
     }
-
     try:
         response = requests.post(SERVER_URL, json=payload, timeout=2)
-        if response.status_code >= 200 and response.status_code < 300:
-            print(f"[OK] {HOUSEHOLD_ID}: cons={consumption}kW, gen={generation}kW")
+        if 200 <= response.status_code < 300:
+            print(f"[OK] {HOUSEHOLD_ID} h={h:02d}: cons={consumption}kW, gen={generation}kW")
         else:
             print(f"[ERROR] {HOUSEHOLD_ID}: HTTP {response.status_code} - {response.text}")
     except Exception as e:
@@ -61,20 +74,18 @@ def send_energy_status(consumption, generation, timestamp):
 
 
 def main():
-	validate_config()
-	
-	print(f"Starting simulation for household '{HOUSEHOLD_ID}' of type '{HOUSEHOLD_TYPE}'")
-	print(f"Sending data to {SERVER_URL} every {SEND_INTERVAL}s")
+    validate_config()
+    print(f"Starting simulation for '{HOUSEHOLD_ID}' ({HOUSEHOLD_TYPE}), 1 sim hour = {STEP_SECONDS}s")
 
-	
-	while True:
-		now = datetime.now(timezone.utc)
-		timestamp_ms = int(now.timestamp() * 1000)
+    while True:
+        h = sim_hour()
+        timestamp_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
 
-		consumption, generation = generate_energy_data()
-		send_energy_status(consumption, generation, timestamp_ms)
+        consumption, generation = generate_energy_data(h)
+        send_energy_status(consumption, generation, timestamp_ms, h)
 
-		time.sleep(SEND_INTERVAL)
+        # sleep until the next step boundary, so containers stay in sync and don't drift
+        time.sleep(STEP_SECONDS - (time.time() % STEP_SECONDS))
 
 
 if __name__ == "__main__":

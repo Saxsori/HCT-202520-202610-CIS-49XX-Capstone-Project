@@ -130,6 +130,22 @@ export function queryClaimEvents(householdId: string, from: string, status?: str
 	return queryApi.collectRows(flux);
 }
 
+export function writeResidual(
+	householdId: string,
+	r: { import: number; export: number; curtail: number },
+	ts: Date = new Date()
+) {
+	const p = new Point('grid_residual')
+		.tag('householdId', householdId)
+		.floatField('import', r.import)
+		.floatField('export', r.export)
+		.floatField('curtail', r.curtail)
+		.timestamp(ts);
+
+	writeApi.writePoint(p); // no flush here, we flush once per cycle
+}
+
+export const flushInflux = () => writeApi.flush();
 
 export async function pingInflux() {
 	await queryApi.collectRows('buckets()');

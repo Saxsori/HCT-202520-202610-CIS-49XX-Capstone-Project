@@ -67,6 +67,8 @@ export async function writeClaimEvent(
 
 	if (reason) p.stringField('reason', reason);
 
+	console.log('Writing claim event point:', p.toLineProtocol());
+
 	writeApi.writePoint(p);
 	await writeApi.flush();
 }
@@ -79,6 +81,8 @@ export async function writeEnergySettlement(from: string, to: string, amount: nu
 		.floatField('amount', amount)
 		.floatField('price', price)
 		.timestamp(timestamp);
+
+	console.log('Writing energy settlement point:', p.toLineProtocol());
 
 	writeApi.writePoint(p);
 	await writeApi.flush();
@@ -142,6 +146,7 @@ export function writeResidual(
 		.floatField('curtail', r.curtail)
 		.timestamp(ts);
 
+	console.log('Writing grid residual point:', p.toLineProtocol());
 	writeApi.writePoint(p); // no flush here, we flush once per cycle
 }
 

@@ -8,6 +8,7 @@ export const env = {
 	port: Number(process.env.PORT ?? 3000),
 	epochIntervalSeconds: Number(process.env.EPOCH_INTERVAL_SECONDS ?? 10),
 	ethereumRpcUrl: required('ETHEREUM_RPC_URL'),
+	ethereumWsUrl: required('ETHEREUM_WS_URL'),
 	relayerPrivateKey: required('WALLET_ADDRESS_R_PRIVATE_KEY'),
 	adminApiUrl: required('ADMIN_API_URL'),
 	redisUrl: required('REDIS_URL'),

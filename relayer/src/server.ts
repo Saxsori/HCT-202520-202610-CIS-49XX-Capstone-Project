@@ -2,7 +2,7 @@ import { createServer } from 'http';
 import { initWebSocket } from './sockets';
 import { runMatchingEngine } from './services/matching.service';
 import { startMintExecutionListener,  startMintApproverListener, startTokenMintListener } from './listeners/mint.listener';
-import { relayerSigner, provider } from './repositories/blockchain.repository';
+import { relayerSigner, provider, eventProvider } from './repositories/blockchain.repository';
 import { pingInflux } from './repositories/influx.repository';
 import { env } from './config/env';
 import { app } from './app';
@@ -85,10 +85,10 @@ async function startServer() {
 
 
 	// start mint listener for attestation contract
-	startMintExecutionListener(provider);
-	startMintApproverListener(provider);
-	startTokenMintListener(provider);
-	startEnergyMatchSettledListener(provider);
+	startMintExecutionListener(eventProvider);
+	startMintApproverListener(eventProvider);
+	startTokenMintListener(eventProvider);
+	startEnergyMatchSettledListener(eventProvider);
 	startChainWatchdog();
 	startClaimSweeper();
 

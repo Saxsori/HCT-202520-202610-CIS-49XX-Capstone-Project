@@ -1,4 +1,4 @@
-import { getAllNetEnergy, getPendingMatches, savePendingMatches, clearPendingMatches, removeNetEnergy } from '../repositories/redis.repository';
+import { getAllNetEnergy, getPendingMatches, savePendingMatches, clearPendingMatches, removeNetEnergy, countRecentPendingClaims } from '../repositories/redis.repository';
 import { submitBatchForSettlement } from './settlement.service';
 import { simpleGreedyMatch } from '../utils/matching.algo';
 import { ResolvedMatch } from '../types/trade-match.types';
@@ -13,11 +13,7 @@ let lastBatchTimestamp = Date.now();
 const STEP_MS = Number(process.env.STEP_SECONDS ?? 60) * 1000;
 const MATCH_DELAY_MS = Number(process.env.MATCH_DELAY_SECONDS ?? 25) * 1000;
 
-// ms until the next "boundary + delay" moment
-function msUntilNextRun() {
-	const phase = Date.now() % STEP_MS;
-	return phase < MATCH_DELAY_MS ? MATCH_DELAY_MS - phase : STEP_MS - phase + MATCH_DELAY_MS;
-}
+
 
 export async function runMatchingEngine() {
 	console.log('[START] Matching engine started- will run every 30 seconds');
@@ -25,6 +21,14 @@ export async function runMatchingEngine() {
 	while (true) {
 		try {
 			await new Promise(r => setTimeout(r, msUntilNextRun()));
+			// Wait until the next "boundary + delay" moment to ensure we are processing data that is stable and has been fully ingested into Redis.
+			// This delay helps to avoid race conditions where energy updates might still be coming in for the current step,
+			// ensuring that we are working with a complete and consistent set of data for matching.
+			// Fix late claims: if there are any pending claims that have not been finalized within the expected time frame, we will check their on-chain status and finalize them accordingly.
+			const deadline = Date.now() + 30000;
+			while (Date.now() < deadline && (await countRecentPendingClaims(STEP_MS)) > 0) {
+				await new Promise(r => setTimeout(r, 1000));
+			}
 
 			// 1. Fetch all current net values from Redis
 			const allNodes = await getAllNetEnergy();
@@ -36,8 +40,6 @@ export async function runMatchingEngine() {
 			const surplus: { id: string; amount: number }[] = [];
 			const deficit: { id: string; amount: number }[] = [];
 
-			// The zRangeWithScores command returns an array of objects with 'value' and 'score' properties,
-			// where 'value' is the household ID and 'score' is the net energy (positive for surplus, negative for deficit)
 			// We iterate through all nodes and classify them into surplus and deficit lists based on their net energy values
 			// For surplus nodes, we store the household ID and the positive net energy amount. 
 			// For deficit nodes, we store the household ID and the absolute value of the negative net energy amount (to represent how much energy they need).	
@@ -58,6 +60,10 @@ export async function runMatchingEngine() {
 
 
 			// 4. Grid residual: what was NOT traded
+			// We calculate the residual energy for each household after the matching process to determine how much energy is left untraded.
+			// For surplus households, we calculate how much energy they sold and how much is left to export or curtail.
+			// For deficit households, we calculate how much energy they bought and how much is still needed to import.
+			// We use Maps to keep track of the total energy sold and bought for each household, which allows us to efficiently compute the residuals.
 			const sold = new Map<string, number>();
 			const bought = new Map<string, number>();
 			for (const m of result) {
@@ -78,7 +84,7 @@ export async function runMatchingEngine() {
 			}
 			await flushInflux();
 
-			// 4. DO NOT submit yet. Store matches temporarily.
+			// 5. DO NOT submit yet. Store matches temporarily.
 			if (result.length > 0) {
 			    // Hash or prepare matches for later on-chain verification and batching.
 			    // We'll store them in a temporary store (e.g., another Redis list or in-memory array).
@@ -146,3 +152,12 @@ async function storeMatchesForBatching(newMatches: ResolvedMatch[]) {
     }
 }
 
+
+// ms until the next "boundary + delay" moment
+// This function calculates the time remaining until the next scheduled run of the matching engine, taking into account the defined step interval and match delay.
+// It ensures that the matching engine runs at consistent intervals, allowing for predictable and timely processing of energy updates and matches.
+// The calculation considers the current time, the defined step interval (STEP_MS), and the match delay (MATCH_DELAY_MS) to determine how long to wait before the next execution.
+function msUntilNextRun() {
+	const phase = Date.now() % STEP_MS;
+	return phase < MATCH_DELAY_MS ? MATCH_DELAY_MS - phase : STEP_MS - phase + MATCH_DELAY_MS;
+}

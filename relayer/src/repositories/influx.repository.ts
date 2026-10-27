@@ -1,6 +1,7 @@
 import { InfluxDB, Point } from '@influxdata/influxdb-client';
 import { env } from '../config/env';
 
+
 const url = env.influxDbUrl;
 const token = env.influxDbToken;
 const org = env.influxDbOrg;
@@ -12,6 +13,8 @@ const queryApi = influxDB.getQueryApi(org);
 
 const HOUSEHOLD_ID_RE = /^[A-Za-z0-9_-]+$/;
 const RANGE_RE = /^-\d+[smhdw]$/;
+
+const EXPORT_CAP_KWH = Number(process.env.EXPORT_CAP_KWH ?? 1.0);
 
 
 export async function writeConsumption(householdId: string, consumption: number, ts: Date, generation?: number) {
@@ -134,6 +137,7 @@ export function queryClaimEvents(householdId: string, from: string, status?: str
 	return queryApi.collectRows(flux);
 }
 
+
 export function writeResidual(
 	householdId: string,
 	r: { import: number; export: number; curtail: number },
@@ -150,7 +154,25 @@ export function writeResidual(
 	writeApi.writePoint(p); // no flush here, we flush once per cycle
 }
 
+
+// This function writes an unattested residual to InfluxDB based on the generation and consumption values for a household.
+// It calculates the net energy (generation - consumption) and determines how much can be exported to the grid based on a predefined export cap.
+// If the net energy is positive, it writes the export and curtail values accordingly. If the net energy is negative, it writes the import value.
+// This function ensures that even if a production claim fails, we still record the residual energy data for analysis and reporting purposes. 
+export async function writeUnattestedResidual(householdId: string, generation: number, consumption: number, ts: Date) {
+	const net = generation - consumption;
+	if (net >= 0) {
+		const exp = Math.min(net, EXPORT_CAP_KWH);
+		writeResidual(householdId, { import: 0, export: exp, curtail: net - exp }, ts);
+	} else {
+		writeResidual(householdId, { import: -net, export: 0, curtail: 0 }, ts);
+	}
+	await writeApi.flush();
+}
+
+
 export const flushInflux = () => writeApi.flush();
+
 
 export async function pingInflux() {
 	await queryApi.collectRows('buckets()');

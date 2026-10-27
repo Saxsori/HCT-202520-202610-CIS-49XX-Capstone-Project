@@ -84,11 +84,11 @@ async function startServer() {
 	});
 
 
-	// start mint listener for attestation contract
+	// start listeners and services
 	startMintExecutionListener(eventProvider);
 	startMintApproverListener(eventProvider);
 	startTokenMintListener(eventProvider);
-	startEnergyMatchSettledListener(eventProvider);
+	startEnergyMatchSettledListener();
 	startChainWatchdog();
 	startClaimSweeper();
 

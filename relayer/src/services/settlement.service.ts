@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 import deployment from '../contracts/contract-address.json';
 import { encodeTransfers } from '../utils/commitment';
-import { paymentContractReader, tokenContractReader, settlementContractWritter } from '../repositories/blockchain.repository';
+import { paymentContractReader, tokenContractReader, settlementContractWritter, sendTx } from '../repositories/blockchain.repository';
 import { ResolvedMatch, TradeMatchWithAddress } from '../types/trade-match.types';
 
 
@@ -47,17 +47,21 @@ export async function submitBatchForSettlement(matches: ResolvedMatch[], matches
 	// The transaction is sent using the wallet connected to our provider, and we wait for the transaction to be confirmed on the blockchain before proceeding.
 
     try {
-    	const tx = await settlementContractWritter.settleBatch(transfers, correctHash);
+		const tx = await sendTx(async () => {
+			const t = await settlementContractWritter.settleBatch(transfers, correctHash);
+			await t.wait();
+			return t;
+		});
         console.log(`[Settlement] Transaction sent: ${tx.hash}`);
         
-        const receipt = await tx.wait();
+        const receipt = tx.receipt || await tx.wait();
         console.log(`[Settlement] Transaction confirmed in block ${receipt.blockNumber}`);
         
 		for (const log of receipt.logs) {
 			try {
 				const parsed = settlementContractWritter.interface.parseLog(log);
 				if (parsed?.name === 'MatchSettled') {
-					console.log(`[Settlement] settled: ${parsed.args.from} -> ${parsed.args.to}, ${parsed.args.amount} @ payment ${parsed.args.payment}`);
+					console.log(`[Settlement] settled: ${parsed.args.from} -> ${parsed.args.to}, amount: ${parsed.args.amount}, price: ${parsed.args.price}`);					
 				} else if (parsed?.name === 'MatchFailed') {
 					console.warn(`[Settlement] failed: ${parsed.args.from} -> ${parsed.args.to}, reason: ${parsed.args.reason}`);
 				}

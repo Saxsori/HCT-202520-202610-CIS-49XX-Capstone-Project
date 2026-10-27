@@ -36,3 +36,24 @@ export const tokenContractReader = new ethers.Contract(ET, EnergyTokenAbi.abi, e
 export const minAttestorContractReader = new ethers.Contract(EMA, EnergyMintAttestorAbi.abi, eventProvider);
 export const settlementContractReader = new ethers.Contract(ES, EnergySettlementAbi.abi, eventProvider);
 export const paymentContractReader = new ethers.Contract(PT, PaymentTokenAbi.abi, eventProvider);
+
+
+// Transaction queue to ensure that transactions are sent in order and to handle nonce management.
+// The sendTx function wraps a transaction function and ensures that it is executed in sequence, waiting for the previous transaction to complete before sending the next one.
+// This is important because Ethereum transactions must be sent in order, and if a transaction fails, we need to reset the nonce to avoid issues with subsequent transactions.
+// The txQueue variable holds a promise that resolves when the last transaction has been sent and confirmed. Each new transaction is added to the queue, ensuring that they are processed in order.
+let txQueue: Promise<unknown> = Promise.resolve();
+
+export function sendTx<T>(fn: () => Promise<T>): Promise<T> {
+	const run = txQueue.then(async () => {
+		try {
+			return await fn();
+		} catch (err: any) {
+			relayerSigner.reset();   // resync nonce from the chain after any failure
+			if (err.code === 'NONCE_EXPIRED') return await fn();
+			throw err;
+		}
+	});
+	txQueue = run.catch(() => undefined); // keep the queue alive after errors
+	return run;
+}

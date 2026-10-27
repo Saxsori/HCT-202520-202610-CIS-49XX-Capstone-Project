@@ -39,6 +39,10 @@ export async function takePendingClaim(claimId: string) {
 	return raw ? JSON.parse(raw) : null;
 }
 
+export const countRecentPendingClaims = (withinMs: number) =>
+  redisClient.zCount('energy:pending-claims', Date.now() - withinMs, '+inf');
+
+
 export function getStalePendingClaimIds(olderThanMs: number) {
 	return redisClient.zRangeByScore('energy:pending-claims', 0, Date.now() - olderThanMs);
 }

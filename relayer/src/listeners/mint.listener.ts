@@ -1,11 +1,13 @@
 import { ethers } from 'ethers';
-import { minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader } from '../repositories/blockchain.repository';
+import { minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader, sendTx } from '../repositories/blockchain.repository';
 import { reverseResolveHouseholdId } from '../repositories/wallet.repository';
 import { finalizeClaim, ClaimStatus  } from '../services/claim.service';
 import { getLastConsumption, setNetEnergy } from '../repositories/redis.repository';
 
+
 const toHex = (claimId: bigint) => ethers.toBeHex(claimId, 32);
 const logErr = (e: any) => console.error('[ClaimListener]', e.message);
+
 
 export function startMintExecutionListener(provider: ethers.Provider) {
 	const subscribe = () => {
@@ -34,8 +36,12 @@ export function startMintApproverListener(provider: ethers.Provider) {
 	const subscribe = () => {
 		minAttestorContractReader.on('ClaimApproved', async (claimId, householdAddress, amount) => {
 			try {
-				const tx = await minAttestorContractWritter.executeClaim(claimId);
-				await tx.wait();
+
+				await sendTx(async () => {
+					const t = await minAttestorContractWritter.executeClaim(claimId);
+					await t.wait();
+					return t;
+				});
 
 				console.log(`[MintApproverListener] executed claim ${claimId} for household ${householdAddress} with amount ${amount}`);			
 			} catch (err: any) {

@@ -50,8 +50,11 @@ def generate_energy_data(h):
     generation = 0.0
     if HOUSEHOLD_TYPE == "prosumer":
         # PV: zero at night, bell shape peaking at 12h, random cloud factor
-        sun = max(0.0, math.sin(math.pi * (h + 0.5 - 6) / 12))
-        generation = round(PV_PEAK_KW * sun * random.uniform(0.6, 1.0), 2)
+        # sun = max(0.0, math.sin(math.pi * (h + 0.5 - 6) / 12))
+        # generation = round(PV_PEAK_KW * sun * random.uniform(0.6, 1.0), 2)
+        # for testing, let's lave it always generate some energy during the day, even at night
+        
+        generation = round(PV_PEAK_KW * random.uniform(0.6, 1.0), 2)
 
     return consumption, generation
 
@@ -76,16 +79,19 @@ def send_energy_status(consumption, generation, timestamp, h):
 def main():
     validate_config()
     print(f"Starting simulation for '{HOUSEHOLD_ID}' ({HOUSEHOLD_TYPE}), 1 sim hour = {STEP_SECONDS}s")
+    last_step = None
 
     while True:
-        h = sim_hour()
-        timestamp_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-
-        consumption, generation = generate_energy_data(h)
-        send_energy_status(consumption, generation, timestamp_ms, h)
+        step = int(time.time() // STEP_SECONDS)
+        if step != last_step:
+            last_step = step
+            h = step % 24
+            timestamp_ms = int(step * STEP_SECONDS * 1000)
+            consumption, generation = generate_energy_data(h)
+            send_energy_status(consumption, generation, timestamp_ms, h)
 
         # sleep until the next step boundary, so containers stay in sync and don't drift
-        time.sleep(STEP_SECONDS - (time.time() % STEP_SECONDS))
+        time.sleep(max(0.0, (step + 1) * STEP_SECONDS - time.time()) + 0.05)
 
 
 if __name__ == "__main__":

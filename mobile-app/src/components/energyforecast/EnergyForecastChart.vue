@@ -1,417 +1,397 @@
+
 <template>
-  <ion-card v-if="hasForecast">
+  <ion-card v-if="loaded">
     <ion-card-content>
-      <div class="period-tabs" role="tablist" aria-label="Forecast period">
+      <div class="period-tabs">
         <button
-          v-for="option in periodOptions"
-          :key="option.value"
-          type="button"
-          role="tab"
-          class="period-tab"
-          :class="{ active: period === option.value }"
-          :aria-selected="period === option.value"
-          @click="selectPeriod(option.value)"
+          v-for="o in periodOptions"
+          :key="o.value"
+          :class="{ active: period === o.value }"
+          :disabled="loading"
+          @click="changePeriod(o.value)"
         >
-          {{ option.label }}
+          {{ o.label }}
         </button>
       </div>
 
-      <div v-if="isInitial" class="initial-banner" role="status">
-      <strong>Initial forecast</strong>
-       <span>{{ initialMessage }}</span>
+      <div v-if="notReady" class="not-ready">
+        <strong>Your {{ activeLabel }} forecast isn't ready yet</strong>
+        <p>We're collecting enough energy history to prepare your forecast.</p>
+        <ion-progress-bar :value="notReady.percent / 100" />
+        <small>
+          {{ formatHours(notReady.collected) }} of
+          {{ formatHours(notReady.required) }} collected
+          <span v-if="notReady.remaining > 0">
+            · {{ formatHours(notReady.remaining) }} to go
+          </span>
+        </small>
       </div>
 
-      <div class="chart-scroll">
-        <div class="chart-inner" :style="{ minWidth: chartMinWidth }">
-          <Bar :key="chartKey" :data="chartData" :options="chartOptions" />
+      <p v-else-if="loading && !rows.length" class="status">
+        Loading forecast…
+      </p>
+      <p v-else-if="error && !rows.length" class="status danger">
+        {{ error }}
+      </p>
+
+      <template v-else>
+        <div ref="scrollEl" class="chart-scroll" :class="{ loading }">
+          <div class="chart-inner" :style="{ minWidth: chartWidth }">
+            <Line
+              :key="chartKey"
+              :data="chartData"
+              :options="chartOptions"
+              :plugins="[nowMarker]"
+            />
+          </div>
         </div>
-      </div>
 
-      <p v-if="scrollable" class="scroll-hint">Swipe to see all days →</p>
+        <p v-if="scrollable" class="hint">Swipe to see all days →</p>
 
-      <div class="legend">
-        <span class="legend-item">
-          <span class="dot dot-primary" /> Surplus
-        </span>
-        <span class="legend-item">
-          <span class="dot dot-danger" /> Deficit
-        </span>
-      </div>
+        <div class="legend">
+          <span><i class="legend-color surplus"></i>Surplus</span>
+          <span><i class="legend-color deficit"></i>Deficit</span>
+          <span><i class="legend-line actual"></i>Actual</span>
+          <span><i class="legend-line forecast"></i>Forecast</span>
+        </div>
+
+        <p v-if="!hasActual" class="hint">
+          Actual readings will appear when measured energy data is available.
+        </p>
+      </template>
     </ion-card-content>
   </ion-card>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
-import { IonCard, IonCardContent } from '@ionic/vue';
-
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { IonCard, IonCardContent, IonProgressBar } from '@ionic/vue'
 import {
-  Chart as ChartJS,
-  Title,
-  Tooltip,
-  Legend,
-  BarElement,
-  CategoryScale,
-  LinearScale
-} from 'chart.js';
+  Chart as ChartJS, Title, Tooltip, Legend, LineElement,
+  PointElement, CategoryScale, LinearScale, Filler
+} from 'chart.js'
+import ChartDataLabels from 'chartjs-plugin-datalabels'
+import { Line } from 'vue-chartjs'
+import { getCssVar } from '@/utils/theme'
+import { useEnergyForecast } from '@/composables/useEnergyForecast'
+import type { ForecastPeriod } from '@/services/forcastApi'
 
-import ChartDataLabels from 'chartjs-plugin-datalabels';
-import { Bar } from 'vue-chartjs';
-import { getCssVar } from '@/utils/theme';
-import { useEnergyForecast } from '@/composables/useEnergyForecast';
-import type { ForecastPeriod } from '@/services/forcastApi';
+ChartJS.register(
+  Title, Tooltip, Legend, LineElement, PointElement,
+  CategoryScale, LinearScale, Filler, ChartDataLabels
+)
 
-const { hours, chartKey, hasForecast, period, loading, changePeriod } =
-  useEnergyForecast();
+const {
+  rows, notReady, loaded, chartKey, period, loading, error, changePeriod
+} = useEnergyForecast()
+
+const scrollEl = ref<HTMLElement | null>(null)
+const slot = 44
 
 const periodOptions: { value: ForecastPeriod; label: string }[] = [
   { value: 'today', label: 'Today' },
   { value: '7days', label: '7 days' },
   { value: '14days', label: '14 days' },
   { value: '30days', label: '30 days' }
-];
+]
 
-// changePeriod() sets `period`, fetches that range and rebuilds `hours`,
-// then bumps `chartKey` so the chart redraws.
-function selectPeriod(value: ForecastPeriod) {
-  if (loading.value || period.value === value) {
-    return;
-  }
-  void changePeriod(value);
+const activeLabel = computed(
+  () => periodOptions.find(o => o.value === period.value)?.label.toLowerCase()
+)
+
+const ordered = computed(() =>
+  [...rows.value].sort(
+    (a, b) => new Date(a.time).getTime() - new Date(b.time).getTime()
+  )
+)
+
+const isActual = (r: any) => r?.is_actual === true
+
+const number = (v: unknown): number | null =>
+  v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)
+
+const balance = (r: any) => {
+  const existing = number(r.energy_balance)
+  if (existing !== null) return existing
+
+  const actual = isActual(r)
+  const generation = number(actual ? r.generation : r.predicted_generation)
+  const consumption = number(actual ? r.consumption : r.predicted_consumption)
+
+  return generation !== null && consumption !== null
+    ? generation - consumption
+    : null
 }
 
-// Start on "Today" by default
-onMounted(() => {
-  if (period.value !== 'today') {
-    void changePeriod('today');
-  }
-});
+const values = computed(() => ordered.value.map(balance))
+const total = computed(() => ordered.value.length)
+const hasActual = computed(() => ordered.value.some(isActual))
+const firstForecast = computed(() =>
+  ordered.value.findIndex(r => !isActual(r))
+)
+const join = computed(() =>
+  hasActual.value && firstForecast.value > 0
+    ? firstForecast.value - 1
+    : -1
+)
 
-ChartJS.register(
-  Title,
-  Tooltip,
-  Legend,
-  BarElement,
-  CategoryScale,
-  LinearScale,
-  ChartDataLabels
-);
+const scrollable = computed(() => total.value > 8)
+const showLabels = computed(() => total.value <= 14)
+const chartWidth = computed(() =>
+  scrollable.value ? `${total.value * slot}px` : '100%'
+)
 
-// Format to 3 decimals: +1.088 / -0.452 / 0.000
-function formatBalance(value: number | null | undefined): string {
-  const n = Number(value ?? 0);
-  const fixed = n.toFixed(3);
-  return n > 0 ? `+${fixed}` : fixed;
+const formatHours = (h: number) =>
+  h >= 48 ? `${Math.round(h / 24)} days` : `${Math.round(h)} hr`
+
+const dateLabel = (time: string) => {
+  const d = new Date(time)
+  return period.value === 'today'
+    ? d.toLocaleTimeString('en-US', { hour: 'numeric' })
+    : [d.toLocaleDateString('en-US', { weekday: 'short' }), d.getDate()]
 }
 
-// Today: "3 PM" | 7 days: "Mon" | 14/30 days: "Mon" with the date number below
-function hourLabel(time: string): string | string[] {
-  const date = new Date(time);
+const nowMarker = {
+  id: 'nowMarker',
+  afterDatasetsDraw(chart: any) {
+    if (join.value < 0 || firstForecast.value >= total.value) return
 
-  if (period.value === 'today') {
-    return date.toLocaleTimeString('en-US', { hour: 'numeric' });
+    const { ctx, chartArea, scales } = chart
+    const x = (
+      scales.x.getPixelForValue(join.value) +
+      scales.x.getPixelForValue(firstForecast.value)
+    ) / 2
+
+    ctx.save()
+    ctx.setLineDash([4, 4])
+    ctx.strokeStyle = getCssVar('--ion-color-medium', '#737373')
+    ctx.beginPath()
+    ctx.moveTo(x, chartArea.top)
+    ctx.lineTo(x, chartArea.bottom)
+    ctx.stroke()
+
+    ctx.setLineDash([])
+    ctx.fillStyle = ctx.strokeStyle
+    ctx.font = '10px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('Now', x, chartArea.top - 6)
+    ctx.restore()
   }
-
-  const weekday = date.toLocaleDateString('en-US', { weekday: 'short' });
-
-  if (period.value === '7days') {
-    return weekday;
-  }
-
-  return [weekday, String(date.getDate())];
 }
-
-// The backend marks 7/14/30 day forecasts as "initial" until there is
-// enough history. Every row carries the same stage, so read the first one.
-const firstRow = computed(() => hours.value[0] as any);
-
-const isInitial = computed(
-  () =>
-    period.value !== 'today' &&
-    firstRow.value?.forecast_stage === 'initial'
-);
-
-function formatHours(h: number): string {
-  return h >= 48 ? `${Math.round(h / 24)} days` : `${Math.round(h)} hr`;
-}
-
-const initialMessage = computed(() => {
-  const row = firstRow.value;
-  if (!row) return '';
-  return `Based on ${formatHours(row.hours_collected ?? 0)} of data. A full forecast needs ${formatHours(row.hours_required ?? 0)}.`;
-});
-
-// Each bar gets a fixed slot. Few bars fill the card; many bars scroll sideways.
-// Wide enough for three-decimal labels such as "+1.088".
-const BAR_SLOT_PX = 48;
-
-const scrollable = computed(() => hours.value.length > 8);
-
-const chartMinWidth = computed(() =>
-  scrollable.value ? `${hours.value.length * BAR_SLOT_PX}px` : '100%'
-);
 
 const chartData = computed(() => {
-  const primary = getCssVar('--ion-color-primary', '#497d00');
-  const danger = getCssVar('--ion-color-danger', '#e7000b');
+  const primary = getCssVar('--ion-color-primary', '#497d00')
+  const danger = getCssVar('--ion-color-danger', '#e7000b')
+  const bg = getCssVar('--ion-card-background', '#fff')
+  const colors = values.value.map(v =>
+    v === null || v >= 0 ? primary : danger
+  )
+
+  const dataset = (label: string, forecast: boolean) => ({
+    label,
+    data: ordered.value.map((r, i) =>
+      forecast
+        ? (!isActual(r) || i === join.value ? values.value[i] : null)
+        : (isActual(r) ? values.value[i] : null)
+    ),
+    tension: 0.25,
+    borderWidth: 2,
+    borderDash: forecast ? [6, 5] : [],
+    borderColor: primary,
+    pointBorderColor: colors,
+    pointBackgroundColor: forecast ? bg : colors,
+    pointRadius: (ctx: any) =>
+      showLabels.value && (!forecast || ctx.dataIndex !== join.value) ? 3 : 0,
+    fill: {
+      target: 'origin',
+      above: `${primary}33`,
+      below: `${danger}33`
+    },
+    segment: {
+      borderColor: (ctx: any) =>
+        (ctx.p0.parsed.y + ctx.p1.parsed.y) / 2 >= 0 ? primary : danger
+    },
+    spanGaps: false
+  })
 
   return {
-    labels: hours.value.map(hour => hourLabel(hour.time)),
-
-    datasets: [
-      {
-        label: 'Net Power (kWh)',
-        data: hours.value.map(hour => hour.energy_balance),
-        backgroundColor: hours.value.map(hour =>
-          hour.energy_balance >= 0 ? primary : danger
-        ),
-        borderRadius: 4,
-        maxBarThickness: 24,
-        categoryPercentage: 0.9,
-        barPercentage: 0.85
-      }
-    ]
-  };
-});
+    labels: ordered.value.map(r => dateLabel(r.time)),
+    datasets: [dataset('Actual', false), dataset('Forecast', true)]
+  }
+})
 
 const chartOptions = computed(() => {
-  const medium = getCssVar('--ion-color-medium', '#737373');
-  const text = getCssVar('--ion-text-color', '#0a0a0a');
-  const cardBg = getCssVar('--ion-card-background', '#ffffff');
-  const border = getCssVar('--ion-border-color', '#e5e5e5');
+  const medium = getCssVar('--ion-color-medium', '#737373')
+  const text = getCssVar('--ion-text-color', '#111')
+  const border = getCssVar('--ion-border-color', '#e5e5e5')
 
   return {
     responsive: true,
     maintainAspectRatio: false,
-
-    animation: {
-      duration: 400,
-      easing: 'easeOutQuart' as const
-    },
-
-    layout: {
-      padding: {
-        top: 20,
-        right: 8
-      }
-    },
-
+    interaction: { mode: 'index' as const, intersect: false },
+    layout: { padding: { top: 20, right: 8 } },
     plugins: {
-      legend: {
-        display: false
-      },
-
+      legend: { display: false },
       tooltip: {
-        backgroundColor: cardBg,
-        borderColor: border,
-        borderWidth: 1,
-        titleColor: medium,
-        bodyColor: text,
-        padding: 8,
-
         callbacks: {
           title: (items: any[]) => {
-            const time = hours.value[items[0]?.dataIndex]?.time;
-
-            if (!time) {
-              return '';
-            }
-
-            const date = new Date(time);
-
-            return period.value === 'today'
-              ? date.toLocaleTimeString('en-US', { hour: 'numeric' })
-              : date.toLocaleDateString('en-US', {
-                  weekday: 'long',
-                  month: 'short',
-                  day: 'numeric'
-                });
+            const r = ordered.value[items[0]?.dataIndex]
+            return r
+              ? `${new Date(r.time).toLocaleString()} (${isActual(r) ? 'actual' : 'forecast'})`
+              : ''
           },
-
-          label: (ctx: any) => {
-            const raw = hours.value[ctx.dataIndex]?.energy_balance ?? 0;
-            return `${formatBalance(raw)} kWh`;
-          }
+          label: (ctx: any) =>
+            `${ctx.raw > 0 ? '+' : ''}${Number(ctx.raw).toFixed(3)} kWh`
         }
       },
-
       datalabels: {
-        display: true,
-        anchor: 'end' as const,
-        align: 'end' as const,
-        offset: 2,
-        clamp: true,
-        clip: false,
+        display: (ctx: any) =>
+          showLabels.value &&
+          ctx.raw !== null &&
+          !(ctx.datasetIndex === 1 && ctx.dataIndex === join.value),
+        anchor: 'end',
+        align: (ctx: any) => ctx.raw >= 0 ? 'top' : 'bottom',
         color: text,
-
-        font: {
-          size: hours.value.length > 14 ? 7 : 9,
-          weight: 600
-        },
-
-        formatter: (_value: number, ctx: any) => {
-          const raw = hours.value[ctx.dataIndex]?.energy_balance ?? 0;
-          return formatBalance(raw);
-        }
+        font: { size: 9, weight: 600 },
+        formatter: (v: number | null) =>
+          v === null ? '' : `${v > 0 ? '+' : ''}${v.toFixed(3)}`
       }
     },
-
     scales: {
       x: {
-        grid: {
-          display: false
-        },
-
+        grid: { display: false },
         ticks: {
           color: medium,
-          font: {
-            size: 10
-          },
           maxRotation: 0,
-          autoSkip: false
-        },
-
-        border: {
-          display: false
+          autoSkip: false,
+          font: { size: 10 }
         }
       },
-
       y: {
-        beginAtZero: true,
-        grace: '15%',
-
+        grace: '20%',
         grid: {
-          color: border
+          color: (ctx: any) =>
+            ctx.tick?.value === 0 ? medium : border
         },
-
         ticks: {
           color: medium,
-          font: {
-            size: 10
-          },
           maxTicksLimit: 5,
-          callback: (value: any) => String(value)
+          font: { size: 10 }
         },
-
-        title: {
-          display: true,
-          text: 'kWh',
-          color: medium,
-          font: {
-            size: 10
-          }
-        },
-
-        border: {
-          display: false
-        }
+        title: { display: true, text: 'kWh', color: medium }
       }
     }
-  };
-});
+  }
+})
+
+watch([chartKey, period], async () => {
+  await nextTick()
+  if (scrollEl.value && scrollable.value) {
+    scrollEl.value.scrollLeft = Math.max(
+      0,
+      firstForecast.value * slot - scrollEl.value.clientWidth / 2
+    )
+  }
+}, { flush: 'post' })
+
+onMounted(() => {
+  if (period.value !== 'today') void changePeriod('today')
+})
 </script>
 
 <style scoped>
 .period-tabs {
   display: flex;
-  align-items: center;
   gap: 4px;
   margin-bottom: 16px;
 }
 
-.period-tab {
+.period-tabs button {
   flex: 1;
   min-width: 0;
   height: 44px;
-  padding: 0 4px;
-  border: none;
+  border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ion-color-medium);
-  font-size: 14px;
   font-weight: 700;
-  white-space: nowrap;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
 }
 
-.period-tab.active {
+.period-tabs button.active {
   background: var(--ion-color-primary);
   color: var(--ion-color-primary-contrast, #fff);
 }
 
-.period-tab:focus-visible {
-  outline: 2px solid var(--ion-color-primary);
-  outline-offset: 2px;
-}
-
 .chart-scroll {
-  width: 100%;
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   margin-bottom: 8px;
 }
 
-.chart-inner {
-  position: relative;
-  /* Required by Chart.js when maintainAspectRatio is false */
-  height: 220px;
+.chart-scroll.loading { opacity: 0.5; }
+.chart-inner { height: 220px; position: relative; }
+
+.not-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 16px;
+  text-align: center;
 }
 
-.scroll-hint {
-  margin: 0 0 8px;
-  font-size: 11px;
+.not-ready p, .hint {
   color: var(--ion-color-medium);
-  text-align: right;
+  font-size: 12px;
 }
+
+.not-ready small { color: var(--ion-color-medium); }
+
+.status {
+  padding: 48px 16px;
+  text-align: center;
+}
+
+.danger { color: var(--ion-color-danger); }
 
 .legend {
   display: flex;
-  gap: 16px;
-}
-
-.legend-item {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   font-size: 12px;
   color: var(--ion-color-medium);
 }
 
-.dot {
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-color {
+  display: inline-block;
   width: 10px;
   height: 10px;
   border-radius: 2px;
 }
 
-.dot-primary {
-  background: var(--ion-color-primary);
+.surplus { background: var(--ion-color-primary); }
+.deficit { background: var(--ion-color-danger); }
+
+.legend-line {
+  display: inline-block;
+  width: 20px;
+  border-top: 3px solid var(--ion-color-primary);
 }
 
-.dot-danger {
-  background: var(--ion-color-danger);
+.legend-line.forecast { border-top-style: dashed; }
+
+.hint {
+  margin: 8px 0;
+  text-align: right;
 }
 
 @media (min-width: 768px) {
-  .chart-inner {
-    height: 280px;
-  }
-}
-
-.initial-banner {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(var(--ion-color-warning-rgb, 255, 196, 9), 0.15);
-  color: var(--ion-text-color);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.initial-banner strong {
-  font-size: 13px;
+  .chart-inner { height: 280px; }
 }
 </style>

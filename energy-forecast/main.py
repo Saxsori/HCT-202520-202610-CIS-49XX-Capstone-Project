@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from services.forecast_service import display_forecast
 from cache.redis_cache import ping
-from routers import forecast_api
+from routers import forecast_api, community_api
 
 
 app = FastAPI(title="Energy Forecast Service")
@@ -25,6 +25,7 @@ app.add_middleware(
 
 
 app.include_router(forecast_api.router)
+app.include_router(community_api.router)
 
 
 @app.on_event("startup")

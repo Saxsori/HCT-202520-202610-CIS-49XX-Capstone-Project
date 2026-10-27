@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import {
   getForecast,
   getAccuracy,
+  NotEnoughDataError,
   type ForecastPeriod,
 } from '@/services/forcastApi';
 import { useAuth } from '@/composables/useAuth';
@@ -24,123 +25,221 @@ const EXPECTED_COUNT: Record<ForecastPeriod, number> = {
 // Shared forecast state.
 const loading = ref(true);
 const error = ref('');
-const hours = ref<any[]>([]);
 const accuracy = ref<number | null>(null);
 const chartKey = ref(0);
 const initial = ref(true);
 const period = ref<ForecastPeriod>('today');
 
+// Forecast rows only, for forecast summaries and breakdowns.
+const hours = ref<any[]>([]);
+
+// Actual and forecast rows combined, for the chart.
+const rows = ref<any[]>([]);
+
+const waitingForData = ref<{
+  collected: number;
+  required: number;
+} | null>(null);
+
+const loaded = ref(false);
+
 const hasForecast = computed(() => hours.value.length > 0);
 
-const periodLabel = computed(() => ({
-  today: 'Today (next 6 hours)',
-  '7days': 'Next 7 days',
-  '14days': 'Next 14 days',
-  '30days': 'Next 30 days',
-}[period.value]));
-
-// Get the local calendar date in a consistent format.
-function getDayKey(time: string): string {
-  const date = new Date(time);
-
-  return [
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-  ].join('-');
-}
-
-// Convert forecast intervals into one total per calendar day.
-function toDaily(records: any[]) {
-  const sorted = [...records].sort(
-    (a, b) =>
-      new Date(a.time).getTime() - new Date(b.time).getTime()
-  );
-
-  const byDay = new Map<
-    string,
-    {
-      time: string;
-      energy_balance: number;
-      predicted_generation: number;
-      predicted_consumption: number;
-    }
-  >();
-
-  for (const record of sorted) {
-    const date = new Date(record.time);
-
-    if (!Number.isFinite(date.getTime())) {
-      continue;
-    }
-
-    const key = getDayKey(record.time);
-
-    const generation = Number(record.predicted_generation ?? 0);
-    const consumption = Number(record.predicted_consumption ?? 0);
-
-    if (!Number.isFinite(generation) || !Number.isFinite(consumption)) {
-      continue;
-    }
-
-    const day = byDay.get(key) ?? {
-      time: record.time,
-      energy_balance: 0,
-      predicted_generation: 0,
-      predicted_consumption: 0,
-    };
-
-    // Always calculate net energy using the same formula.
-    day.predicted_generation += generation;
-    day.predicted_consumption += consumption;
-    day.energy_balance =
-      day.predicted_generation - day.predicted_consumption;
-
-    byDay.set(key, day);
+const notReady = computed(() => {
+  if (period.value === 'today') {
+    return null;
   }
 
-  return [...byDay.values()];
+  let collected: number;
+  let required: number;
+
+  if (waitingForData.value) {
+    collected = waitingForData.value.collected;
+    required = waitingForData.value.required;
+  } else {
+    const row = hours.value[0];
+
+    if (!row || row.forecast_stage !== 'initial') {
+      return null;
+    }
+
+    collected = Number(row.hours_collected ?? 0);
+    required = Number(row.hours_required ?? 0);
+  }
+
+  const percent =
+    required > 0
+      ? Math.min(100, Math.floor((collected / required) * 100))
+      : 0;
+
+  return {
+    collected,
+    required,
+    remaining: Math.max(0, required - collected),
+    percent,
+  };
+});
+
+const periodLabel = computed(
+  () =>
+    ({
+      today: 'Today (next 6 hours)',
+      '7days': 'Next 7 days',
+      '14days': 'Next 14 days',
+      '30days': 'Next 30 days',
+    })[period.value]
+);
+
+function timeOf(record: any): number {
+  return new Date(record.time).getTime();
 }
 
-// Apply the selected forecast period.
+function numericValue(value: unknown): number | null {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ''
+  ) {
+    return null;
+  }
+
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+// Separate measured rows from predicted rows.
+// Preserve all original backend fields.
 function shapeRecords(
   records: any[],
   selectedPeriod: ForecastPeriod
 ) {
   const sorted = [...records]
-    .filter((record) => Number.isFinite(new Date(record.time).getTime()))
-    .sort(
-      (a, b) =>
-        new Date(a.time).getTime() - new Date(b.time).getTime()
-    );
+    .filter(
+      (record) =>
+        record.time &&
+        Number.isFinite(timeOf(record))
+    )
+    .sort((a, b) => timeOf(a) - timeOf(b));
 
-  // Keep the next 6 forecast intervals for today.
-  if (selectedPeriod === 'today') {
-    return sorted.slice(0, EXPECTED_COUNT.today);
+  // Actual measured energy readings.
+  const actual = sorted
+    .filter((record) => record.is_actual === true)
+    .map((record) => {
+      const generation = numericValue(record.generation);
+      const consumption = numericValue(record.consumption);
+      const existingBalance = numericValue(
+        record.energy_balance
+      );
+
+      // Use the backend balance if provided.
+      // Otherwise calculate generation minus consumption.
+      const energyBalance =
+        existingBalance !== null
+          ? existingBalance
+          : generation !== null && consumption !== null
+            ? generation - consumption
+            : null;
+
+      return {
+        ...record,
+        is_actual: true,
+        energy_balance: energyBalance,
+      };
+    });
+
+  // Forecast values must remain separate from actual readings.
+  let forecast = sorted
+    .filter((record) => record.is_actual !== true)
+    .map((record) => {
+      const predictedGeneration = numericValue(
+        record.predicted_generation
+      );
+
+      const predictedConsumption = numericValue(
+        record.predicted_consumption
+      );
+
+      const existingBalance = numericValue(
+        record.energy_balance
+      );
+
+      const energyBalance =
+        existingBalance !== null
+          ? existingBalance
+          : predictedGeneration !== null &&
+              predictedConsumption !== null
+            ? predictedGeneration - predictedConsumption
+            : null;
+
+      return {
+        ...record,
+        is_actual: false,
+        energy_balance: energyBalance,
+      };
+    });
+
+  if (selectedPeriod !== 'today') {
+    // Daily forecasts start tomorrow, excluding today.
+    const now = new Date();
+
+    const tomorrow = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1
+    ).getTime();
+
+    forecast = forecast.filter(
+      (record) => timeOf(record) >= tomorrow
+    );
   }
 
-  // Use tomorrow as the start date for all daily forecasts.
-  const now = new Date();
+  // Actual measurements take precedence over a prediction at the same
+  // instant. Keep the forecast strictly after the latest actual timestamp
+  // so the chart has a clear historical/future boundary.
+  if (actual.length > 0) {
+    const latestActualTime = Math.max(...actual.map(timeOf));
+    forecast = forecast.filter(
+      (record) => timeOf(record) > latestActualTime
+    );
+  }
 
-  const tomorrow = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + 1
+  // Deduplicate each series by timestamp. InfluxDB can return more than one
+  // row for an hour if data was written by multiple simulator updates.
+  const dedupeByTime = (items: any[]) => {
+    const byTimestamp = new Map<number, any>();
+    for (const item of items) {
+      const timestamp = timeOf(item);
+      if (Number.isFinite(timestamp)) {
+        byTimestamp.set(timestamp, item);
+      }
+    }
+    return [...byTimestamp.values()].sort(
+      (a, b) => timeOf(a) - timeOf(b)
+    );
+  };
+
+  const uniqueActual = dedupeByTime(actual);
+  const uniqueForecast = dedupeByTime(forecast).slice(
+    0,
+    EXPECTED_COUNT[selectedPeriod]
   );
 
-  const futureRecords = sorted.filter(
-    (record) => new Date(record.time) >= tomorrow
-  );
-
-  // Aggregate the same underlying records into calendar days.
-  const dailyRecords = toDaily(futureRecords);
-
-  return dailyRecords.slice(0, EXPECTED_COUNT[selectedPeriod]);
+  return {
+    actual: uniqueActual,
+    forecast: uniqueForecast,
+  };
 }
 
+// Prevent stale requests from replacing newer results.
+let latestRequest = 0;
+
 // Automatic refresh timers.
-let hourlyTimer: ReturnType<typeof setTimeout> | null = null;
-let safetyTimer: ReturnType<typeof setInterval> | null = null;
+let hourlyTimer: ReturnType<typeof setTimeout> | null =
+  null;
+
+let safetyTimer: ReturnType<typeof setInterval> | null =
+  null;
+
 let autoRefreshActive = false;
 
 export function useEnergyForecast() {
@@ -149,15 +248,22 @@ export function useEnergyForecast() {
   async function loadForecast(selectedPeriod?: unknown) {
     const next: ForecastPeriod =
       typeof selectedPeriod === 'string' &&
-      VALID_PERIODS.includes(selectedPeriod as ForecastPeriod)
-        ? selectedPeriod as ForecastPeriod
+      VALID_PERIODS.includes(
+        selectedPeriod as ForecastPeriod
+      )
+        ? (selectedPeriod as ForecastPeriod)
         : period.value;
 
     if (
       selectedPeriod !== undefined &&
-      !VALID_PERIODS.includes(selectedPeriod as ForecastPeriod)
+      !VALID_PERIODS.includes(
+        selectedPeriod as ForecastPeriod
+      )
     ) {
-      console.warn('Invalid forecast period:', selectedPeriod);
+      console.warn(
+        'Invalid forecast period:',
+        selectedPeriod
+      );
     }
 
     const householdId = user.value?.household_id;
@@ -165,8 +271,18 @@ export function useEnergyForecast() {
     if (!householdId) {
       error.value = 'Household ID is not available.';
       loading.value = false;
+      loaded.value = true;
       return;
     }
+
+    // Clear data when switching periods.
+    if (next !== period.value) {
+      hours.value = [];
+      rows.value = [];
+      waitingForData.value = null;
+    }
+
+    const requestId = ++latestRequest;
 
     period.value = next;
     loading.value = true;
@@ -176,64 +292,111 @@ export function useEnergyForecast() {
     try {
       const raw = await getForecast(householdId, next);
 
-      hours.value = shapeRecords(raw, next);
-
-      // Log the results to help verify matching daily forecasts.
-      if (next !== 'today') {
-        console.table(
-          hours.value.map((record) => ({
-            date: new Date(record.time).toLocaleDateString(),
-            generation: Number(
-              record.predicted_generation.toFixed(3)
-            ),
-            consumption: Number(
-              record.predicted_consumption.toFixed(3)
-            ),
-            netEnergy: Number(record.energy_balance.toFixed(3)),
-          }))
-        );
+      if (requestId !== latestRequest) {
+        return;
       }
 
-      try {
-       const result = await getAccuracy(householdId, next);
-        const parsedAccuracy = Number(result);
+      // Inspect the returned data during development.
+      console.log('Forecast API response:', raw);
 
-        accuracy.value =
-          result !== null &&
-          result !== undefined &&
-          Number.isFinite(parsedAccuracy) &&
-          parsedAccuracy >= 0 &&
-          parsedAccuracy <= 100
-            ? parsedAccuracy
-            : null;
+      const actualRows = raw.filter(
+        (record: any) => record.is_actual === true
+      );
 
-        if (accuracy.value === null) {
-          console.warn(
-            'Forecast accuracy is not available yet.',
-            result
-          );
-        }
-      } catch (accuracyError) {
-        accuracy.value = null;
-        console.error(
-          'Failed to load forecast accuracy:',
-          accuracyError
-        );
-      }
+      console.log(
+        'Actual readings received:',
+        actualRows.length,
+        actualRows
+      );
+
+      const shaped = shapeRecords(raw, next);
+
+      waitingForData.value = null;
+
+      // Forecast summaries use forecast values only.
+      hours.value = shaped.forecast;
+
+      // The chart receives actual and forecast rows,
+      // sorted together by timestamp.
+      rows.value = [
+        ...shaped.actual,
+        ...shaped.forecast,
+      ].sort((a, b) => timeOf(a) - timeOf(b));
 
       initial.value = false;
       chartKey.value += 1;
-    } catch (e: unknown) {
-      error.value =
-        e instanceof Error ? e.message : 'Failed to load forecast';
 
-      console.error('Failed to load forecast:', e);
+      // Load accuracy only when a real forecast is ready.
+      if (!notReady.value) {
+        try {
+          const result = await getAccuracy(
+            householdId,
+            next
+          );
+
+          if (requestId !== latestRequest) {
+            return;
+          }
+
+          const parsedAccuracy = Number(result);
+
+          accuracy.value =
+            result !== null &&
+            result !== undefined &&
+            result !== '' &&
+            Number.isFinite(parsedAccuracy) &&
+            parsedAccuracy >= 0 &&
+            parsedAccuracy <= 100
+              ? parsedAccuracy
+              : null;
+        } catch (accuracyError) {
+          if (requestId === latestRequest) {
+            accuracy.value = null;
+          }
+
+          console.error(
+            'Failed to load forecast accuracy:',
+            accuracyError
+          );
+        }
+      }
+    } catch (e: unknown) {
+      if (requestId !== latestRequest) {
+        return;
+      }
+
+      if (e instanceof NotEnoughDataError) {
+        hours.value = [];
+        rows.value = [];
+
+        waitingForData.value = {
+          collected: e.hoursCollected,
+          required: e.hoursRequired,
+        };
+
+        return;
+      }
+
+      error.value =
+        e instanceof Error
+          ? e.message
+          : 'Failed to load forecast';
+
+      console.error(
+        'Failed to load forecast:',
+        e
+      );
     } finally {
-      loading.value = false;
+      if (requestId === latestRequest) {
+        loading.value = false;
+        loaded.value = true;
+      }
     }
   }
 
-  async function changePeriod(nextPeriod: ForecastPeriod) {
+  async function changePeriod(
+    nextPeriod: ForecastPeriod
+  ) {
     await loadForecast(nextPeriod);
   }
 
@@ -280,6 +443,9 @@ export function useEnergyForecast() {
 
   return {
     hours,
+    rows,
+    notReady,
+    loaded,
     accuracy,
     loading,
     error,

@@ -23,7 +23,7 @@ FORECAST_PERIODS = {
     "today": {
         "points": 6,
         "frequency": "1h",
-        "history_hours": 48,
+        "history_hours": 72,
     },
     "7days": {
         "points": 7,
@@ -57,6 +57,9 @@ FULL_FORECAST_HOURS = {
 
 # Number of hours held out when measuring accuracy for daily forecasts.
 BACKTEST_HOURS = 24
+
+# Series forecast per model call (keeps memory use bounded).
+BATCH_SIZE = 2
 
 
 # ------------------------------------------------------------
@@ -137,20 +140,78 @@ def _to_hourly(data):
     return hourly.reset_index()
 
 
+def prepare_hourly_history(data):
+    """Raw rows (ds, consumption, generation) -> clean hourly series."""
+    data = _prepare_data(data)
+
+    if data.empty:
+        return data
+
+    return _to_hourly(data)
+
+
+# ------------------------------------------------------------
+# Seconds a cached forecast stays valid
+# ------------------------------------------------------------
+
+def cache_ttl(expiry, now):
+    """TTL in seconds until `expiry`, capped at REDIS_FORECAST_TTL."""
+    seconds_until_expiry = int((expiry - now).total_seconds())
+    return min(REDIS_FORECAST_TTL, max(seconds_until_expiry, 1))
+
+
+# ------------------------------------------------------------
+# Run the model on one or many series (shared by every forecast)
+# ------------------------------------------------------------
+
+def predict_many(
+    histories,
+    points,
+    quantile_levels=(0.1, 0.5, 0.9),
+    batch_size=BATCH_SIZE,
+):
+    """
+    Forecast a list of series, `batch_size` per model call.
+
+    Returns (quantiles, prediction), both clipped at 0:
+      quantiles: (series, points, len(quantile_levels))
+      prediction: (series, points)
+    """
+    quantile_chunks = []
+    prediction_chunks = []
+
+    for start in range(0, len(histories), batch_size):
+        batch = [
+            torch.tensor(
+                np.asarray(history, dtype=np.float32),
+                dtype=torch.float32,
+            )
+            for history in histories[start:start + batch_size]
+        ]
+
+        quantiles, prediction = pipeline.predict_quantiles(
+            inputs=batch,
+            prediction_length=points,
+            quantile_levels=list(quantile_levels),
+        )
+
+        quantile_chunks.append(quantiles.detach().cpu().numpy())
+        prediction_chunks.append(prediction.detach().cpu().numpy())
+
+    return (
+        np.concatenate(quantile_chunks, axis=0).clip(0),
+        np.concatenate(prediction_chunks, axis=0).clip(0),
+    )
+
+
 # ------------------------------------------------------------
 # Generate a forecast for one energy column
 # ------------------------------------------------------------
 
 def _forecast(data, column, points, frequency, start_time=None):
-    history = torch.tensor(
-        data[column].to_numpy(dtype=np.float32),
-        dtype=torch.float32,
-    )
-
-    quantiles, prediction = pipeline.predict_quantiles(
-        inputs=history,
-        prediction_length=points,
-        quantile_levels=[0.1, 0.5, 0.9],
+    quantiles, prediction = predict_many(
+        [data[column].to_numpy(dtype=np.float32)],
+        points,
     )
 
     if start_time is None:
@@ -166,27 +227,9 @@ def _forecast(data, column, points, frequency, start_time=None):
 
     return pd.DataFrame({
         "time": forecast_times,
-        "prediction": (
-            prediction[0]
-            .detach()
-            .cpu()
-            .numpy()
-            .clip(0)
-        ),
-        "lower": (
-            quantiles[0, :, 0]
-            .detach()
-            .cpu()
-            .numpy()
-            .clip(0)
-        ),
-        "upper": (
-            quantiles[0, :, 2]
-            .detach()
-            .cpu()
-            .numpy()
-            .clip(0)
-        ),
+        "prediction": prediction[0],
+        "lower": quantiles[0, :, 0],
+        "upper": quantiles[0, :, 2],
     })
 
 
@@ -451,7 +494,12 @@ def get_forecast(
     )
 
     if data.empty:
-        raise NotEnoughHistoryError()
+        # No readings at all. For 7/14/30 days report the real target so the
+        # app can show "0 of 7 days collected" rather than "0 of 0".
+        raise NotEnoughHistoryError(
+            collected=0,
+            required=FULL_FORECAST_HOURS.get(period, 0),
+        )
 
     # --------------------------------------------------------
     # Forecast consumption and generation
@@ -463,9 +511,12 @@ def get_forecast(
         data = _to_hourly(data)
 
         if len(data) < MIN_HISTORY_HOURS:
+            # Too little to forecast at all. Report the target for the
+            # selected period (not the 12 hr technical minimum) so the app's
+            # progress bar shows how far along the household really is.
             raise NotEnoughHistoryError(
                 collected=len(data),
-                required=MIN_HISTORY_HOURS,
+                required=FULL_FORECAST_HOURS[period],
             )
 
         accuracy = _calculate_backtest_accuracy(
@@ -555,21 +606,12 @@ def get_forecast(
                 now.normalize() + pd.Timedelta(days=1)
             )
 
-        seconds_until_expiry = int(
-            (cache_expiry - now).total_seconds()
-        )
-
-        ttl = min(
-            REDIS_FORECAST_TTL,
-            max(seconds_until_expiry, 1),
-        )
-
         set_json(
             "forecast",
             household_id,
             cache_key,
             result.to_dict(orient="records"),
-            ttl,
+            cache_ttl(cache_expiry, now),
         )
 
     # Return the requested range without changing the shared daily forecast.

@@ -9,7 +9,7 @@ const bucket = env.influxDbBucket;
 const influxDB = new InfluxDB({ url, token });
 
 export const writeApi = influxDB.getWriteApi(org, bucket);
-const queryApi = influxDB.getQueryApi(org);
+export const queryApi = influxDB.getQueryApi(org);
 
 const HOUSEHOLD_ID_RE = /^[A-Za-z0-9_-]+$/;
 const RANGE_RE = /^-\d+[smhdw]$/;

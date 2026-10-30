@@ -3,11 +3,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from services.admin_service import create_admin_if_missing
 from data.database import engine
 import data.models as models
-from routers import home, households, wallet, users, dashboard, auth
+from routers import home, households, wallet, users, dashboard, auth, metrics
 from fastapi.staticfiles import StaticFiles
 from core.admin_guard import AdminAuthRedirect
 from fastapi.responses import RedirectResponse
 from core.config import settings
+from services.metrics_service import get_metrics
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -45,3 +46,4 @@ app.include_router(dashboard.router)
 app.include_router(users.router)
 app.include_router(auth.router)
 app.include_router(wallet.router)
+app.include_router(metrics.router)

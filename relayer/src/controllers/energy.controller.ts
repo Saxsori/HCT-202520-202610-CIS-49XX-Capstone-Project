@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { EnergyUpdate } from '../types/energy.types';
 import { ingestEnergyUpdate, getHouseholdHistory } from '../services/energy.service';
 
+
 // Write data endpoint to receive energy updates from clients and store them in InfluxDB
 export async function postEnergy(req: Request, res: Response) {
 	const update: EnergyUpdate = req.body;
@@ -39,3 +40,4 @@ export async function getEnergy(req: Request, res: Response) {
 		res.status(500).json({ error: err.message });
 	}
 }
+

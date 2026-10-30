@@ -91,6 +91,9 @@ class DockerManager:
             "-e",
             f"SEND_INTERVAL_SECONDS={interval}",
             self.IMAGE_NAME,
+			# add always restart policy to ensure the container restarts on failure or system reboot
+			"--restart",
+			"always"
         ]
 
         result = subprocess.run(args, capture_output=True, text=True)

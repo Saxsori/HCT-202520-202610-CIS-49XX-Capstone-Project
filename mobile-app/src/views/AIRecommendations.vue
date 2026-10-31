@@ -25,7 +25,7 @@
 						</div>
 						<div class="stat">
 							<span class="stat-val text-warning">92%</span>
-							<span class="stat-label">confidence</span>
+							<span class="stat-label">accuracy</span>
 						</div>
 					</div>
 					<ion-button expand="block" color="primary" @click="applySuggestion">

@@ -24,36 +24,71 @@ const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMint
 let queue: Promise<void> = Promise.resolve();
 
 
-async function processClaim(message) {
+async function processClaim(message: string) {
+	let parsed: any;
 	try {
-		const { claimId, householdId, amount, epoch } = JSON.parse(message);
-		
-		console.log(`[INFO] Received claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}`);
-
-		if (amount < MIN_PLAUSIBLE_KW || amount > MAX_PLAUSIBLE_KW) {
-			console.error(`[REJECTED] Claim amount ${amount} kW is outside the plausible range (${MIN_PLAUSIBLE_KW}-${MAX_PLAUSIBLE_KW} kW). ClaimId=${claimId}, HouseholdId=${householdId}`);
-			return;
-		}
-	
-		try {
-			const walletUser = await resolveHouseholdIdToAddress(householdId);
-
-			console.log('Resolved address:', walletUser.wallet_address);
-			if (!walletUser) {
-				console.error(`[ERROR] No wallet user found for householdId=${householdId}. Cannot approve claim.`);
-				return;
-			}
-
-			const tx = await minAttestorContract.approveClaim(claimId);
-			await tx.wait();
-
-			console.log(`[SUCCESS] Approved energy claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, txHash=${tx.hash}`);
-		} catch (error) {
-			console.error(`[ERROR] Failed to process claim:`, error);
-		}
-
+		parsed = JSON.parse(message);
 	} catch (error) {
 		console.error('[ERROR] Failed to parse claim message:', error);
+		return;
+	}
+
+	const { claimId, householdId, amount, epoch } = parsed;
+
+	console.log(`[INFO] Received claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}`);
+
+
+	try {
+		// Fetch the on-chain claim data for the given claimId
+		// This is necessary to verify that the claim exists and to check its status 
+		// before proceeding with approval or rejection.
+		const onchain = await minAttestorContract.claims(claimId);
+		if (onchain.household === ethers.ZeroAddress) {
+			console.error(`[ERROR] claim ${claimId} does not exist on-chain, ignoring`);
+			return;
+		}
+		if (onchain.executed || onchain.rejected) return;
+		if (await minAttestorContract.hasAttested(claimId, baseWallet.address)) return;
+
+		if (!Number.isFinite(amount) || amount < MIN_PLAUSIBLE_KW || amount > MAX_PLAUSIBLE_KW) {
+			console.error(`[REJECTED] Claim amount ${amount} kW is outside the plausible range (${MIN_PLAUSIBLE_KW}-${MAX_PLAUSIBLE_KW} kW). ClaimId=${claimId}, HouseholdId=${householdId}`);
+			return reject(claimId, `amount ${amount} outside plausible range`);
+		}
+
+		const walletUser = await resolveHouseholdIdToAddress(householdId);
+		console.log('Resolved address:', walletUser.wallet_address);
+		if (!walletUser) {
+			console.error(`[ERROR] No wallet user found for householdId=${householdId}. Cannot approve claim.`);
+			return reject(claimId, `no wallet user found for householdId=${householdId}`)	;
+		}
+
+		const onchainKw = Number(ethers.formatUnits(onchain.energyAmount, 18));
+		if (
+			onchain.household.toLowerCase() !== walletUser.wallet_address.toLowerCase() ||
+			Math.abs(onchainKw - amount) > 1e-9
+		) {
+			return reject(claimId, 'on-chain claim does not match published claim');
+		}
+
+		const tx = await minAttestorContract.approveClaim(claimId);
+		await tx.wait();
+
+		console.log(`[SUCCESS] Approved energy claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, txHash=${tx.hash}`);
+	} catch (error) {
+		wallet.reset();
+		console.error(`[ERROR] Failed to process claim:`, error);
+	}
+}
+
+
+async function reject(claimId: string, reason: string) {
+	console.error(`[REJECTED] claimId=${claimId}: ${reason}`);
+	try {
+		const tx = await minAttestorContract.rejectClaim(claimId);
+		await tx.wait();
+	} catch (err) {
+		wallet.reset(); // resync nonce after a failed tx
+		console.error('[ERROR] rejectClaim failed:', err);
 	}
 }
 

@@ -33,12 +33,9 @@
             <p class="tx-time">{{ tx.timestamp.toLocaleString() }}</p>
           </div>
           <div class="tx-right">
-            <p class="tx-kwh">{{ formatWatts(tx.amount) }}</p>
+			<p class="tx-kwh">{{ formatKwh(tx.amount) }}</p>
             <div class="tx-bar-wrap">
-              <div
-                class="tx-bar"
-                :style="{ width: `${(Number(tx.amount) / maxAmount) * 100}%` }"
-              />
+			<div class="tx-bar" :style="{ width: `${(toKwh(tx.amount) / maxAmount) * 100}%` }" />
             </div>
             <ion-badge color="primary" class="tx-badge">verified</ion-badge>
           </div>
@@ -51,18 +48,21 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
 import { IonCard, IonCardContent, IonBadge } from '@ionic/vue';
-import { useEnergySettlement, formatWatts } from '@/composables/useWeb3';
+import { useEnergySettlement, formatKwh, toKwh } from '@/composables/useWeb3';
 import type { EnergySettlement } from '@/composables/useWeb3';
+import { ethers } from 'ethers';
+
 
 const { error, latestStatus, listenToEnergyEvents } = useEnergySettlement();
 const transactions = ref<EnergySettlement[]>([]);
 
-const totalVolume = computed(() =>
-	(transactions.value.reduce((sum, tx) => sum + Number(tx.amount), 0) / 1000).toFixed(2)
-);
+const totalVolume = computed(() => {
+	const totalWei = transactions.value.reduce((sum, tx) => sum + tx.amount, 0n); // sum as bigint
+	return Number(ethers.formatUnits(totalWei, 18)).toFixed(4);
+});
 
 const maxAmount = computed(() =>
-	Math.max(...transactions.value.map(tx => Number(tx.amount)), 1)
+	Math.max(...transactions.value.map(tx => toKwh(tx.amount)), Number.EPSILON)
 );
 
 watch(latestStatus, (event) => {

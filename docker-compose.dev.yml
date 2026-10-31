@@ -127,8 +127,10 @@ services:
         condition: service_healthy
       deploy:
         condition: service_completed_successfully
+        restart: true
       hardhat:
         condition: service_healthy
+        restart: true
     environment:
       - ADMIN_API_URL=${ADMIN_API_URL}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
@@ -237,7 +239,38 @@ services:
       - redis-data:/data
     networks:
       - redis-network
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     restart: always
+
+  energy-forecast:
+    build:
+      context: ./energy-forecast
+      dockerfile: dev.dockerfile
+    ports:
+      - "8001:8001"
+    networks:
+      - influxdb-network
+      - dapp-network
+      - redis-network
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      - INFLUXDB_URL=${INFLUXDB_URL}
+      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN}
+      - INFLUXDB_ORG=${INFLUXDB_ORG}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET}
+      - REDIS_URL=${REDIS_URL}
+      - PYTHONPATH=/app       
+    volumes:
+    - ./energy-forecast:/app   
 
   sqlite-web:
     image: coleifer/sqlite-web

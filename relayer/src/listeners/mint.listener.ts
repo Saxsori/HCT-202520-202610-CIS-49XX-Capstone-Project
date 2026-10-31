@@ -1,60 +1,31 @@
 import { ethers } from 'ethers';
-import { getNetEnergybyHousehold, getPendingClaim, setNetEnergy, deletePendingClaim } from '../repositories/redis.repository';
 import { minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader } from '../repositories/blockchain.repository';
 import { reverseResolveHouseholdId } from '../repositories/wallet.repository';
-import { sendEnergyUpdate } from '../sockets';
-import { writeGeneration } from '../repositories/influx.repository';
+import { finalizeClaim, ClaimStatus  } from '../services/energy.service';
 
+const toHex = (claimId: bigint) => ethers.toBeHex(claimId, 32);
+const logErr = (e: any) => console.error('[ClaimListener]', e.message);
 
 export function startMintExecutionListener(provider: ethers.Provider) {
 	const subscribe = () => {
-		minAttestorContractReader.on('ClaimExecution', async (claimId, householdAddress, amount) => {
-			try {
-				const claimIdHex = ethers.toBeHex(claimId, 32); 
-				const household = await reverseResolveHouseholdId(householdAddress);
-				const householdId = household.household_id;
-				const amountKw = Number(ethers.formatUnits(amount, 18));
-				
-				// Update the net energy for the household
-				const current = Number((await getNetEnergybyHousehold(householdId)) ?? 0);
-				await setNetEnergy(householdId, current + amountKw);
-
-				// Pull the pending data we stashed at submission time
-				const pendingRaw = await getPendingClaim(claimIdHex);
-				if (!pendingRaw) {
-					console.warn(`[MintExecutionListener] no pending record for claim ${claimId}, skipping Influx write/emit`);
-					return;
-				}
-
-				const pending = JSON.parse(pendingRaw);
-
-				await writeGeneration(pending.householdId, pending.generation, new Date(pending.timestamp));
-
-				// And emit over websocket
-				sendEnergyUpdate(pending.householdId, {
-					householdId: pending.householdId,
-					generation: pending.generation,
-					timestamp: pending.timestamp,
-					claimId: claimIdHex
-				});
-
-				await deletePendingClaim(claimIdHex);
-				
-				console.log(`[MintExecutionListener] confirmed surplus for ${householdId}: +${amountKw}kW (claim ${claimId})`);
-			} catch (err: any) {
-				console.error('[MintExecutionListener] error processing ClaimExecution:', err.message);
-			}
+		// Listen for ClaimExecution and ClaimRejected events from the minAttestorContractReader
+		minAttestorContractReader.on('ClaimExecution', (claimId) => {
+			finalizeClaim(toHex(claimId), 'executed').catch(logErr);
+		});
+		minAttestorContractReader.on('ClaimRejected', (claimId) => {
+			finalizeClaim(toHex(claimId), 'rejected').catch(logErr);
 		});
 	};
 
 	provider.on('error', (error) => {
-		console.error('[MintExecutionListener] error on provider:', error.message);
+		console.error('[MintExecutionListener] error on provider: ', error.message);
 		minAttestorContractReader.removeAllListeners('ClaimExecution');
+		minAttestorContractReader.removeAllListeners('ClaimRejected');
 		subscribe();
 	});
 
 	subscribe();
-    console.log('[MintExecutionListener] listening for ClaimExecution events...');
+    console.log('[MintExecutionListener] listening for ClaimExecution - ClaimRejected events...');
 }
 
 
@@ -69,6 +40,15 @@ export function startMintApproverListener(provider: ethers.Provider) {
 			} catch (err: any) {
 				relayerSigner.reset();
 				console.error('[MintApproverListener] error processing ClaimApproved:', err.message);
+				try {
+					// don't mark failed if it actually got executed (e.g. someone else executed it first)
+					const onchain = await minAttestorContractReader.claims(claimId);
+					if (!onchain.executed) {
+						await finalizeClaim(toHex(claimId), 'failed', err.shortMessage ?? err.message);
+					}
+				} catch (e: any) {
+					logErr(e);
+				}
 			}
 		});
 	};
@@ -109,4 +89,34 @@ export function startTokenMintListener(provider: ethers.Provider) {
 
 	subscribe();
 	console.log('[TokenMintListener] listening for Minted events...');
+}
+
+
+// Handles claims nobody finished (no votes, or events missed while the relayer was down)
+const EXPIRY_MS = 10 * 60 * 1000; // epoch length + attestation time; must be < PENDING_TTL_SECONDS
+const SWEEP_EVERY_MS = 60 * 1000;
+
+// This function periodically checks for stale pending claims and finalizes them based on their on-chain status
+// It ensures that claims that have not been executed or rejected within the expected time frame are marked as expired or failed
+// This is important for maintaining the integrity of the claim processing system and ensuring that all claims are eventually resolved
+export function startClaimSweeper() {
+	setInterval(async () => {
+		try {
+			const { getStalePendingClaimIds } = await import('../repositories/redis.repository');
+			for (const id of await getStalePendingClaimIds(EXPIRY_MS)) {
+				const onchain = await minAttestorContractReader.claims(id);
+ 
+				let status: ClaimStatus;
+				let reason: string | undefined;
+				if (onchain.household === ethers.ZeroAddress) { status = 'failed'; reason = 'claim never reached the chain'; }
+				else if (onchain.executed) status = 'executed';
+				else if (onchain.rejected) status = 'rejected';
+				else { status = 'expired'; reason = 'no attestation within window'; }
+ 
+				await finalizeClaim(id, status, reason);
+			}
+		} catch (err: any) {
+			console.error('[Sweeper]', err.message);
+		}
+	}, SWEEP_EVERY_MS);
 }

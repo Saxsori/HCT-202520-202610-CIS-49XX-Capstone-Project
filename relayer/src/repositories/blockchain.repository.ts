@@ -48,6 +48,8 @@ export const paymentContractReader = new ethers.Contract(PT, PaymentTokenAbi.abi
 
 
 
+export const minAttestorContractHttp = new ethers.Contract(EMA, EnergyMintAttestorAbi.abi, provider);
+
 // Transaction queue to ensure that transactions are sent in order and to handle nonce management.
 // The sendTx function wraps a transaction function and ensures that it is executed in sequence, waiting for the previous transaction to complete before sending the next one.
 // This is important because Ethereum transactions must be sent in order, and if a transaction fails, we need to reset the nonce to avoid issues with subsequent transactions.

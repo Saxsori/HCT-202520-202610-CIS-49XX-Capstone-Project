@@ -2,7 +2,7 @@ import { ethers } from 'ethers';
 import { writeClaimEvent, writeUnattestedResidual } from '../repositories/influx.repository';
 import { sendEnergyUpdate } from '../sockets';
 import { takePendingClaim, releaseStepClaim, setNetEnergy, getStalePendingClaimIds } from '../repositories/redis.repository';
-import { minAttestorContractReader, minAttestorContractWritter, sendTx } from '../repositories/blockchain.repository';
+import { minAttestorContractHttp, minAttestorContractWritter, sendTx } from '../repositories/blockchain.repository';
 import { CLAIM_EXPIRY_MS } from '../config/timing';
 
 
@@ -61,7 +61,8 @@ export function startClaimSweeper() {
 		try {
 			for (const id of await getStalePendingClaimIds(CLAIM_EXPIRY_MS)) {
 				try {
-					const onchain = await minAttestorContractReader.claims(id);
+					// the sweeper should read over HTTP, a dead websockert would make it miss events and never finalize claims
+					const onchain = await minAttestorContractHttp.claims(id);
 					let status: ClaimStatus;
 					let reason: string | undefined;
 

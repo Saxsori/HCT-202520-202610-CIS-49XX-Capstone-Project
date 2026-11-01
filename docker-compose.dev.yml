@@ -11,6 +11,7 @@ services:
     networks:
       - dapp-network
       - relayer-attestor-network
+      - e2e-network
     environment:
       - NODE_ENV=${NODE_ENV}
     volumes:
@@ -99,6 +100,7 @@ services:
       start_period: 30s
     networks:
       - influxdb-network
+      - e2e-network
     volumes:
       - influxdb-data:/var/lib/influxdb2
       - influxdb-config:/etc/influxdb2
@@ -116,6 +118,7 @@ services:
       - redis-network
       - mobile-relayer-network
       - relayer-attestor-network
+      - e2e-network
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
       interval: 10s
@@ -144,6 +147,10 @@ services:
       - REDIS_URL=${REDIS_URL}
       - RELAYER_PORT=${RELAYER_PORT}
       - WALLET_ADDRESS_R_PRIVATE_KEY=${WALLET_ADDRESS_R_PRIVATE_KEY}
+      - STEP_SECONDS=${STEP_SECONDS}
+      - STEP_CLOSE_DELAY_SECONDS=${STEP_CLOSE_DELAY_SECONDS}
+      - CLAIM_WAIT_SECONDS=${CLAIM_WAIT_SECONDS}
+      - EXPORT_CAP_KWH=${EXPORT_CAP_KWH}
     volumes:
       - ./relayer:/app          
       - /app/node_modules
@@ -230,6 +237,7 @@ services:
     networks:
       - mobile-admin-network
       - relayer-attestor-network
+      - e2e-network
     restart: always
 
   redis:
@@ -269,7 +277,7 @@ services:
       - INFLUXDB_ORG=${INFLUXDB_ORG}
       - INFLUXDB_BUCKET=${INFLUXDB_BUCKET}
       - REDIS_URL=${REDIS_URL}
-      - PYTHONPATH=/app       
+      - PYTHONPATH=/app
     volumes:
     - ./energy-forecast:/app   
 
@@ -305,6 +313,8 @@ networks:
   mobile-relayer-network:
     driver: bridge
   mobile-admin-network:
+    driver: bridge
+  e2e-network:
     driver: bridge
 
 

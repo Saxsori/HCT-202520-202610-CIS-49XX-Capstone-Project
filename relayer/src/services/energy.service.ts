@@ -2,13 +2,14 @@ import { ethers } from 'ethers';
 import { EnergyUpdate } from '../types/energy.types';
 import { currentEpoch, computeClaimId } from '../utils/claim';
 import { resolveHouseholdIdToAddress } from '../repositories/wallet.repository';
-import { relayerSigner, tokenContractWritter, minAttestorContractWritter, sendTx } from '../repositories/blockchain.repository';
+import { relayerSigner, tokenContractWritter, minAttestorContractWritter, minAttestorContractHttp, sendTx } from '../repositories/blockchain.repository';
 import { setNetEnergy, savePendingClaim, publishProductionClaim, markStepSeen, touchStep } from '../repositories/redis.repository';
 import { queryHouseholdEnergy, writeConsumption, writeUnattestedResidual } from '../repositories/influx.repository';
 import { sendEnergyUpdate } from '../sockets';
 import { finalizeClaim } from './claim.service';
-import { STEP_SECONDS, toStepTs } from '../config/timing';
+import { STEP_SECONDS, CLAIM_EXPIRY_MS, toStepTs } from '../config/timing';
 
+const POLL_MS = 1500;
 
 export async function ingestEnergyUpdate(update: EnergyUpdate): Promise<Date> {
 	const { householdId, consumption, generation } = update;
@@ -85,6 +86,9 @@ async function submitProductionClaim(update: EnergyUpdate, stepTs: number) {
 
 		await publishProductionClaim({ claimId, householdId, amount: generation, epoch });
 		console.log(`[Relayer][SUCCESS] claim submitted: ${claimId} household=${householdId} amount=${generation} epoch=${epoch} tx=${receipt.hash}`);
+		executeWhenApproved(claimId).catch(err => {
+			console.error(`[Relayer][ERROR] executeWhenApproved failed for ${claimId} household=${householdId} amount=${generation} epoch=${epoch}:`, err.message);
+		});
 	} catch (err: any) {
 		relayerSigner.reset(); // resync nonce after a failed tx
 		console.error(`[Relayer][ERROR] claim submission failed for ${claimId} household=${householdId} amount=${generation} epoch=${epoch}:`, err.message);
@@ -92,4 +96,31 @@ async function submitProductionClaim(update: EnergyUpdate, stepTs: number) {
 	}
 }
 
+
 export const getHouseholdHistory = (householdId: string, from: string) => queryHouseholdEnergy(householdId, from);
+
+
+// Does not depend on events: polls the chain over HTTP and executes the claim once approved.
+async function executeWhenApproved(claimId: string) {
+	const threshold = await minAttestorContractHttp.threshold();
+	const deadline = Date.now() + CLAIM_EXPIRY_MS - 10_000;   // leave the rest to the sweeper
+	while (Date.now() < deadline) {
+		const c = await minAttestorContractHttp.claims(claimId);
+		if (c.executed) return finalizeClaim(claimId, 'executed');
+		if (c.rejected) return finalizeClaim(claimId, 'rejected');
+		if (c.approvalCount >= threshold) {
+			try {
+				await sendTx(async () => {
+					const t = await minAttestorContractWritter.executeClaim(claimId);
+					await t.wait();
+				});
+			} catch {
+				// if the execution fails, we will try again until the deadline, or the sweeper will resolve it
+				console.warn(`[Relayer] executeClaim failed for ${claimId}, will retry until deadline or sweeper resolves it`);
+			}
+			continue;
+		}
+		await new Promise(r => setTimeout(r, POLL_MS));
+	}
+	// otherwise the sweeper resolves it
+}

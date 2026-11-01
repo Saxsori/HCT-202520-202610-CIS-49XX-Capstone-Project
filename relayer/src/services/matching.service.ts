@@ -1,163 +1,155 @@
-import { getAllNetEnergy, getPendingMatches, savePendingMatches, clearPendingMatches, removeNetEnergy, countRecentPendingClaims } from '../repositories/redis.repository';
-import { submitBatchForSettlement } from './settlement.service';
+import { ethers } from 'ethers';
+import { getDueSteps, takeStep, countStepClaims } from '../repositories/redis.repository';
+import { settleMatches, SettleResult } from './settlement.service';
 import { simpleGreedyMatch } from '../utils/matching.algo';
 import { ResolvedMatch } from '../types/trade-match.types';
 import { relayerSigner } from '../repositories/blockchain.repository';
-import { ethers } from 'ethers';
-import { flushInflux, writeResidual } from '../repositories/influx.repository';
+import { flushInflux, writeMatch, writeResidual, writeEnergySettlement } from '../repositories/influx.repository';
+import { CLOSE_DELAY_MS, CLAIM_WAIT_MS, ENGINE_POLL_MS, EXPORT_CAP_KWH, P2P_ENABLED, STEP_MS } from '../config/timing';
 
 
-const EXPORT_CAP_KWH = Number(process.env.EXPORT_CAP_KWH ?? 1.0);
-let lastBatchTimestamp = Date.now();
-
-const STEP_MS = Number(process.env.STEP_SECONDS ?? 60) * 1000;
-const MATCH_DELAY_MS = Number(process.env.MATCH_DELAY_SECONDS ?? 25) * 1000;
-
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
 
 export async function runMatchingEngine() {
-	console.log('[START] Matching engine started- will run every 30 seconds');
+	console.log(`[Engine] step=${STEP_MS}ms closeDelay=${CLOSE_DELAY_MS}ms claimWait=${CLAIM_WAIT_MS}ms exportCap=${EXPORT_CAP_KWH}kWh p2p=${P2P_ENABLED}`);
 
 	while (true) {
 		try {
-			await new Promise(r => setTimeout(r, msUntilNextRun()));
-			// Wait until the next "boundary + delay" moment to ensure we are processing data that is stable and has been fully ingested into Redis.
-			// This delay helps to avoid race conditions where energy updates might still be coming in for the current step,
-			// ensuring that we are working with a complete and consistent set of data for matching.
-			// Fix late claims: if there are any pending claims that have not been finalized within the expected time frame, we will check their on-chain status and finalize them accordingly.
-			const deadline = Date.now() + 30000;
-			while (Date.now() < deadline && (await countRecentPendingClaims(STEP_MS)) > 0) {
-				await new Promise(r => setTimeout(r, 1000));
-			}
-
-			// 1. Fetch all current net values from Redis
-			const allNodes = await getAllNetEnergy();
-			if (allNodes.length === 0) continue; 
-			
-			await removeNetEnergy(allNodes.map(n => n.value)); // Clear the net energy values after fetching to avoid reprocessing the same data in the next run
-
-			// 2. Separate surplus (net > 0) and deficit (net <= 0) nodes
-			const surplus: { id: string; amount: number }[] = [];
-			const deficit: { id: string; amount: number }[] = [];
-
-			// We iterate through all nodes and classify them into surplus and deficit lists based on their net energy values
-			// For surplus nodes, we store the household ID and the positive net energy amount. 
-			// For deficit nodes, we store the household ID and the absolute value of the negative net energy amount (to represent how much energy they need).	
-			// This separation is crucial for the matching algorithm, as it allows us to efficiently pair surplus households with deficit households based on their energy needs and contributions
-			// The expire command ensures that the net energy values in Redis are only valid for a certain period (e.g., 60 seconds), which helps to keep the data fresh and relevant for real-time matching
-			for (const node of allNodes) {
-				const amount = node.score;
-				if (amount > 0) surplus.push({ id: node.value, amount });
-				else if (amount < 0) deficit.push({ id: node.value, amount: Math.abs(amount) });
-			}
-
-			console.log('Surplus nodes:', surplus);
-			console.log('Deficit nodes:', deficit);
-
-			// 3. Match
-			const result: ResolvedMatch[] = await simpleGreedyMatch(surplus, deficit);
-			console.log('Matches found:', result.length);
-
-
-			// 4. Grid residual: what was NOT traded
-			// We calculate the residual energy for each household after the matching process to determine how much energy is left untraded.
-			// For surplus households, we calculate how much energy they sold and how much is left to export or curtail.
-			// For deficit households, we calculate how much energy they bought and how much is still needed to import.
-			// We use Maps to keep track of the total energy sold and bought for each household, which allows us to efficiently compute the residuals.
-			const sold = new Map<string, number>();
-			const bought = new Map<string, number>();
-			for (const m of result) {
-				const a = Number(ethers.formatUnits(m.amount, 18));
-				sold.set(m.fromHouseholdId, (sold.get(m.fromHouseholdId) ?? 0) + a);
-				bought.set(m.toHouseholdId, (bought.get(m.toHouseholdId) ?? 0) + a);
-			}
-
-			const now = new Date();
-			for (const s of surplus) {
-				const left = Math.max(0, s.amount - (sold.get(s.id) ?? 0));
-				const exp = Math.min(left, EXPORT_CAP_KWH);
-				writeResidual(s.id, { import: 0, export: exp, curtail: left - exp }, now);
-			}
-			for (const d of deficit) {
-				const left = Math.max(0, d.amount - (bought.get(d.id) ?? 0));
-				writeResidual(d.id, { import: left, export: 0, curtail: 0 }, now);
-			}
-			await flushInflux();
-
-			// 5. DO NOT submit yet. Store matches temporarily.
-			if (result.length > 0) {
-			    // Hash or prepare matches for later on-chain verification and batching.
-			    // We'll store them in a temporary store (e.g., another Redis list or in-memory array).
-			    await storeMatchesForBatching(result);
-			}
+			// 1. Get the list of due steps that are ready to be processed by the matching engine.
+			// getting it from Redis ensures that we only process steps that have been seen and are ready for matching.
+			// passing Date.now() - CLOSE_DELAY_MS ensures that we only consider steps that were first seen before the current time minus the close delay,
+			// allowing for late-arriving claims to be included in the matching process.
+			// A step is considered due if it was first seen before the current time minus the CLOSE_DELAY_MS.
+			// This ensures that we wait for a sufficient amount of time to allow all households to submit their energy data for the step.
+			const due = await getDueSteps(Date.now() - CLOSE_DELAY_MS);
+			// If there are no due steps, we wait for a short period (ENGINE_POLL_MS) before checking again.
+			// This prevents the matching engine from consuming too much CPU when there are no steps to process.
+			if (due.length === 0) { await sleep(ENGINE_POLL_MS); continue; }
+			// For each due step, we call runStep to process the step.
+			// This involves matching surplus and deficit households, settling the matches, and writing the results to InfluxDB.
+			for (const stepTs of due) await runStep(stepTs);
 		} catch (err) {
+			// If an error occurs in the matching engine loop, 
+			// we reset the relayer signer's nonce to ensure that subsequent transactions are sent correctly.
+			// if we don't reset the nonce, we may encounter issues with transaction ordering and nonce mismatches,
+			// which can lead to failed transactions and inconsistent state.
 			relayerSigner.reset();
-			console.error('[ERROR] Matching engine error:', err);
-			// Wait 30 seconds before retrying after an error
-			await new Promise(resolve => setTimeout(resolve, 30000));
+			console.error('[Engine] error in matching engine loop:', err);
+			await sleep(5000);
 		}
 	}
 }
 
 
-async function storeMatchesForBatching(newMatches: ResolvedMatch[]) {
-    // 1. Get pending matches from our temporary store
-    let pendingMatches: ResolvedMatch[] = await getPendingMatches();
-    pendingMatches = [...pendingMatches, ...newMatches];
+async function runStep(stepTs: number) {
+	// run step is responsible for processing a single step of the matching engine.
+	// deadline is calculated as the current time plus CLAIM_WAIT_MS, which is the maximum time we will wait for pending claims to be resolved before proceeding with matching.
+	// We enter a loop that continues until the current time is less than the deadline and there are still pending claims for the step.
+	// If there are still pending claims after the deadline, we log a warning and proceed with matching without those claims.
+	const deadline = Date.now() + CLAIM_WAIT_MS;
+	while (Date.now() < deadline && (await countStepClaims(stepTs)) > 0) await sleep(500);
+	// If there are still pending claims after the deadline, we log a warning and proceed with matching without those claims.
+	// countStepClaims returns the number of pending claims for the step, and if it is greater than 0, we log a warning indicating that there are still pending claims and that we will proceed with matching without them.
+	const stillPending = await countStepClaims(stepTs);
+	if (stillPending > 0) console.warn(`[Engine] step ${new Date(stepTs).toISOString()}: ${stillPending} claim(s) still pending, matching without them (they enter later as no-P2P)`);
 
-    // Thresholds: e.g., 10 matches, 5 kWh, or 30 seconds
-    const MATCH_COUNT_THRESHOLD = 10;
-    const TOTAL_ENERGY_THRESHOLD_KWH = 5.0;
-    const TIME_THRESHOLD_MS = 30000;
+	// We then call takeStep to atomically read and delete the step data from Redis.
+	// takeStep returns an array of nodes, where each node contains the household ID and its net energy (generation - consumption) for the step.
+	// If there are no nodes (i.e., no households submitted data for the step), we return early and do not process the step further.
+	const nodes = await takeStep(stepTs);
+	if (nodes.length === 0) return;
 
-    const totalEnergy = pendingMatches.reduce((sum, m) => sum + Number(m.amount), 0);
-    const timeSinceLastBatch = Date.now() - lastBatchTimestamp;
-
-	// Check if any of the thresholds are met to trigger batch submission
-	// If we have enough matches, total energy, or it's been long enough since the last batch, we prepare to submit the batch for settlement.
-	// This batching mechanism helps to optimize on-chain interactions by grouping multiple matches together, which can reduce transaction costs and improve efficiency.
-	// The hash of the matches can be used for on-chain verification, ensuring that the batch of matches we submit is tamper-proof and can be validated by the settlement module or smart contract.
-	// If thresholds are not met, we simply save the new matches back to the temporary store and wait for the next run of the matching engine to potentially add more matches or trigger the batch submission.
-	// This approach allows us to balance between timely settlement of matches and cost-efficiency by avoiding too frequent on-chain transactions for small batches of matches.
-	// In a real implementation, we would also want to handle edge cases, such as what happens if the batch submission fails, how to retry, and how to ensure data consistency between the temporary store and the on-chain state.
-	// Additionally, we might want to implement more sophisticated batching strategies, such as prioritizing certain matches, implementing a maximum batch size, or using a more complex hashing mechanism for better security and integrity of the match data.
-	// For simplicity, this example focuses on the core logic of batching based on thresholds and preparing the data for submission.
-	// In a production system, we would also want to consider the security implications of storing matches in Redis and ensure that access to this data is properly secured,
-	//  as well as implementing proper error handling and retry logic for the batch submission process.
-	// Finally, the batch submission process would involve sending the batch of matches and their hash to the settlement module, 
-	// which would then handle the on-chain settlement of these matches according to the defined rules and logic of the energy trading platform.
-    if (pendingMatches.length >= MATCH_COUNT_THRESHOLD || 
-        totalEnergy >= TOTAL_ENERGY_THRESHOLD_KWH || 
-        timeSinceLastBatch >= TIME_THRESHOLD_MS) {
-        
-
-        // 2. Generate a hash (commitment) of the pendingMatches array.
-		// The hash serves as a unique identifier for the batch of matches we are about to submit.
-		// By hashing the matches, we can ensure that the data we submit to the settlement module is consistent and has not been tampered with.
-		// This hash can be used on-chain to verify the integrity of the batch of matches, allowing the settlement module to confirm that the matches being settled are exactly those that were generated by the matching engine.
-		// In a real implementation, we might want to use a more sophisticated hashing mechanism or include additional metadata in the hash (e.g., timestamp, batch ID) to further enhance security and traceability of the batches.
-		// For simplicity, we are using a SHA-256 hash of the JSON stringified matches, which provides a good balance of security and performance for this use case.
-		// The console log provides visibility into when batches are being submitted and the hash of the matches, which can be useful for debugging and monitoring the matching engine's activity.
-		// In a production system, we would also want to implement proper logging and monitoring around the batch submission process to track the performance and success of batch submissions, 
-		// as well as to quickly identify and resolve any issues that may arise during this process.
-
-        await submitBatchForSettlement(pendingMatches);
-
-        // 4. Clear temporary store and update timestamp after successful submission
-        await clearPendingMatches();
-        lastBatchTimestamp = Date.now();
-    } else {
-        // Store the new matches for the next run
-        await savePendingMatches(pendingMatches);
-    }
+	// We then call processStep to perform the matching and settlement for the step.
+	// processStep takes the step timestamp and the array of nodes as input and performs the following tasks:
+	// 1. Classifies households into surplus, deficit, or neutral based on their net energy.
+	// 2. If P2P trading is enabled and there are both surplus and deficit households, it calls simpleGreedyMatch to find matches between them.
+	// 3. Calls settleMatches to settle the matches found in the previous step.
+	// 4. Writes residual points to InfluxDB for each household based on their remaining surplus or deficit after the matches have been settled.
+	try {
+		await processStep(stepTs, nodes);
+	} catch (err) {
+		console.error(`[Engine] processing step ${new Date(stepTs).toISOString()} failed, data of this step is lost:`, err);
+	}
 }
 
 
-// ms until the next "boundary + delay" moment
-// This function calculates the time remaining until the next scheduled run of the matching engine, taking into account the defined step interval and match delay.
-// It ensures that the matching engine runs at consistent intervals, allowing for predictable and timely processing of energy updates and matches.
-// The calculation considers the current time, the defined step interval (STEP_MS), and the match delay (MATCH_DELAY_MS) to determine how long to wait before the next execution.
-function msUntilNextRun() {
-	const phase = Date.now() % STEP_MS;
-	return phase < MATCH_DELAY_MS ? MATCH_DELAY_MS - phase : STEP_MS - phase + MATCH_DELAY_MS;
+async function processStep(stepTs: number, nodes: { value: string; score: number }[]) {
+	const stepDate = new Date(stepTs);
+
+	const surplus: { id: string; amount: number }[] = [];
+	const deficit: { id: string; amount: number }[] = [];
+	const neutral: string[] = [];
+
+	// We iterate over the nodes and classify them into surplus, deficit, or neutral based on their net energy.
+	for (const n of nodes) {
+		const a = round6(n.score);
+		if (a > 0) surplus.push({ id: n.value, amount: a });
+		else if (a < 0) deficit.push({ id: n.value, amount: -a });
+		else neutral.push(n.value);
+	}
+
+	// 1. If P2P trading is enabled and there are both surplus and deficit households, we call simpleGreedyMatch to find matches between them.
+	// simpleGreedyMatch takes the surplus and deficit arrays and returns an array of ResolvedMatch objects representing the matches found.
+	let matches: ResolvedMatch[] = [];
+	if (P2P_ENABLED && surplus.length > 0 && deficit.length > 0) {
+		try { matches = await simpleGreedyMatch(surplus, deficit); }
+		catch (err) { console.error('[Engine] matching failed, step goes without P2P:', err); }
+	}
+
+	// 2. settle (awaited, so the residual reflects what really settled)
+	// We call settleMatches to settle the matches found in the previous step.
+	// settleMatches takes the array of ResolvedMatch objects and returns an array of SettleResult objects indicating the outcome of each match settlement.
+	// If an error occurs during settlement, we log the error and proceed with the step without P2P trading.
+	let results: SettleResult[] = matches.map(() => ({ settled: false, status: 'failed' as const, reason: 'settlement error' }));
+	if (matches.length > 0) {
+		try { results = await settleMatches(matches); }
+		catch (err) { console.error('[Engine] settlement threw, step goes without P2P:', err); }
+	}
+
+	// 3. sold and bought maps are used to track the total amount of energy sold and bought by each household during the step.
+	// We iterate over the matches and update the sold and bought maps based on the outcome of each match settlement.
+	// For each match, we write a match point to InfluxDB using writeMatch, indicating the households involved, the amount of energy traded, the settlement status, and any reason for failure.
+	// If a match was settled successfully, we also write an energy settlement point to InfluxDB using writeEnergySettlement, indicating the households involved, the amount of energy traded, the unit price, the total payment, and the transaction hash.
+	const sold = new Map<string, number>();
+	const bought = new Map<string, number>();
+	matches.forEach((m, i) => {
+		const kwh = Number(ethers.formatUnits(m.amount, 18));
+		const r = results[i];
+		writeMatch(m.fromHouseholdId, m.toHouseholdId, kwh, r.status, stepDate, r.reason);
+		if (!r.settled) return;
+
+		sold.set(m.fromHouseholdId, (sold.get(m.fromHouseholdId) ?? 0) + kwh);
+		bought.set(m.toHouseholdId, (bought.get(m.toHouseholdId) ?? 0) + kwh);
+		writeEnergySettlement({
+			from: m.fromHouseholdId,
+			to: m.toHouseholdId,
+			amountKwh: kwh,
+			unitPrice: Number(m.price) / 1e6,
+			payment: Number(ethers.formatUnits((m.amount * m.price) / (10n ** 6n), 18)),
+			ts: stepDate,
+			txHash: r.txHash ?? '',
+		});
+	});
+
+	// 4. After processing the matches, we write residual points to InfluxDB for each household based on their remaining surplus or deficit after the matches have been settled.
+	// For surplus households, we calculate the remaining surplus after accounting for the energy sold and write a residual point indicating the amount of energy exported and curtailed.
+	// For deficit households, we calculate the remaining deficit after accounting for the energy bought and write a residual point indicating the amount of energy imported.
+	// For neutral households, we write a residual point indicating that there is no import, export, or curtailment.
+	// Neutral households are those that have neither surplus nor deficit energy, and their residual point reflects that they have no energy activity during the step.
+	// which indicate that they used their own energy and did not participate in any P2P trading during the step.
+	for (const s of surplus) {
+		const left = Math.max(0, round6(s.amount - (sold.get(s.id) ?? 0)));
+		const exp = Math.min(left, EXPORT_CAP_KWH);
+		writeResidual(s.id, { import: 0, export: exp, curtail: round6(left - exp) }, stepDate);
+	}
+	for (const d of deficit) {
+		const left = Math.max(0, round6(d.amount - (bought.get(d.id) ?? 0)));
+		writeResidual(d.id, { import: left, export: 0, curtail: 0 }, stepDate);
+	}
+	for (const id of neutral) writeResidual(id, { import: 0, export: 0, curtail: 0 }, stepDate);
+
+	await flushInflux();
+	console.log(`[Engine] step=${stepDate.toISOString()} households=${nodes.length} surplus=${surplus.length} deficit=${deficit.length} matches=${matches.length} settled=${results.filter(r => r.settled).length}`);
 }

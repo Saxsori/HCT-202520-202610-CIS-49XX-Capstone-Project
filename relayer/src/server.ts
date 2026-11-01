@@ -9,9 +9,8 @@ import { app } from './app';
 import { connectRedis } from './repositories/redis.repository';
 import { startClaimSweeper } from './services/claim.service';
 import { startEnergyMatchSettledListener } from './listeners/settle.listener';
+import { WATCHDOG_INTERVAL_MS } from './config/timing';
 
-
-const WATCHDOG_INTERVAL_MS = 5000;
 
 
 // Waits for InfluxDB to respond before the server starts.
@@ -82,7 +81,6 @@ async function startServer() {
 		console.log(`   curl -X POST http://localhost:${env.port}/energy -H "Content-Type: application/json" -d '{"householdId": "test", "consumption": 5.5, "generation": 2.3, "timestamp": "2025-05-02T14:30:00Z"}'`);
 		console.log(`   curl http://localhost:${env.port}/energy/test?from=-1h`);
 	});
-
 
 	// start listeners and services
 	startMintExecutionListener(eventProvider);

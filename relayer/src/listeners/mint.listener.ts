@@ -2,7 +2,7 @@ import { ethers } from 'ethers';
 import { minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader, sendTx } from '../repositories/blockchain.repository';
 import { reverseResolveHouseholdId } from '../repositories/wallet.repository';
 import { finalizeClaim, ClaimStatus  } from '../services/claim.service';
-import { getLastConsumption, setNetEnergy } from '../repositories/redis.repository';
+import { setNetEnergy } from '../repositories/redis.repository';
 
 
 const toHex = (claimId: bigint) => ethers.toBeHex(claimId, 32);
@@ -36,13 +36,11 @@ export function startMintApproverListener(provider: ethers.Provider) {
 	const subscribe = () => {
 		minAttestorContractReader.on('ClaimApproved', async (claimId, householdAddress, amount) => {
 			try {
-
 				await sendTx(async () => {
 					const t = await minAttestorContractWritter.executeClaim(claimId);
 					await t.wait();
 					return t;
 				});
-
 				console.log(`[MintApproverListener] executed claim ${claimId} for household ${householdAddress} with amount ${amount}`);			
 			} catch (err: any) {
 				relayerSigner.reset();
@@ -56,6 +54,13 @@ export function startMintApproverListener(provider: ethers.Provider) {
 				} catch (e: any) {
 					logErr(e);
 				}
+			}
+		});
+		minAttestorContractReader.on('ClaimApproval', async (claimId, attestor) => {
+			try {
+				console.log(`[MintApproverListener] approved claim ${claimId} by attestor ${attestor}`);
+			} catch (error: any) {
+				console.error('[MintApproverListener] error processing ClaimApproval:', error.message);
 			}
 		});
 	};
@@ -77,14 +82,8 @@ export function startTokenMintListener(provider: ethers.Provider) {
 	const subscribe = () => {
 		tokenContractReader.on('Minted', async (to, amount) => {
 			try {
-				const amountKw = Number(ethers.formatUnits(amount, 18));
 				const household = await reverseResolveHouseholdId(to);
-				const householdId = household.household_id;
-				
-				const cons = await getLastConsumption(householdId);
-				await setNetEnergy(householdId, amountKw - cons);
-
-				console.log(`[TokenMintListener] confirmed surplus for ${householdId}: +${amountKw}kW (minted to ${to})`);
+				console.log(`[TokenMintListener] minted ${ethers.formatUnits(amount, 18)} to ${household.household_id}`);
 			} catch (err: any) {
 				console.error('[TokenMintListener] error processing Transfer event:', err.message);
 			}

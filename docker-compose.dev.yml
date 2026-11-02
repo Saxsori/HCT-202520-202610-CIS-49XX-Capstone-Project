@@ -1,11 +1,11 @@
+x-hardhat-build: &hardhat-build
+  context: ./block-chain
+  dockerfile: dev.dockerfile
 
 services:
   hardhat:
     build:
-      context: ./block-chain
-      dockerfile: dev.dockerfile
-    image: hardhat:latest
-    container_name: hardhat
+      <<: *hardhat-build
     ports:
       - "8545:8545"
     networks:
@@ -25,7 +25,8 @@ services:
     restart: always
 
   deploy:
-    image: hardhat:latest
+    build:
+      <<: *hardhat-build
     depends_on:
       hardhat:
         condition: service_healthy
@@ -43,6 +44,7 @@ services:
       - ./relayer/src/contracts:/app/outputs/relayer
       - ./attestors/src/contracts:/app/outputs/attestors
       - ./admin/contracts:/app/outputs/admin
+      - ./e2e/p2p-et/contracts:/app/outputs/e2e
       - /app/node_modules
     command: >
       sh -c "

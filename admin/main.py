@@ -8,7 +8,6 @@ from fastapi.staticfiles import StaticFiles
 from core.admin_guard import AdminAuthRedirect
 from fastapi.responses import RedirectResponse
 from core.config import settings
-from services.metrics_service import get_metrics
 
 models.Base.metadata.create_all(bind=engine)
 

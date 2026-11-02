@@ -15,5 +15,11 @@ export const env = {
 	influxDbUrl: required('INFLUXDB_URL'),
 	influxDbToken: required('INFLUXDB_TOKEN'),
 	influxDbOrg: required('INFLUXDB_ORG'),
-	influxDbBucket: required('INFLUXDB_BUCKET')
+	influxDbBucket: required('INFLUXDB_BUCKET'),
+	timezone: process.env.TIMEZONE ?? 'UTC',
+	analysisWindowDays: Number(process.env.ANALYSIS_WINDOW_DAYS ?? 4),
+	co2EmissionFactor: Number(process.env.CO2_EMISSION_FACTOR ?? 0.5), // kg CO2 per kWh of GRID electricity
+	co2FactorSource: process.env.CO2_FACTOR_SOURCE ?? 'placeholder',
+	co2FactorYear: process.env.CO2_FACTOR_YEAR ? Number(process.env.CO2_FACTOR_YEAR) : null,
+	timestepMinutes: Number(process.env.TIMESTEP_MINUTES ?? 60),
 };

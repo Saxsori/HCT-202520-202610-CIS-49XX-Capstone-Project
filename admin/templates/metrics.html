@@ -1,0 +1,254 @@
+{% extends "layout_admin.html" %}
+
+{% macro pct(v) %}{{ '%.1f'|format(v * 100) }}{% endmacro %}
+
+{% macro kpi(label, value, unit, foot, tone='', bar=none, bar_tone='') %}
+<div class="kpi-card">
+  <div class="kpi-label">{{ label }}</div>
+  <div class="kpi-value {{ tone }}">{{ value }}{% if unit %}<sup>{{ unit }}</sup>{% endif %}</div>
+  <div class="kpi-foot muted">{{ foot }}</div>
+  {% if bar is not none %}<div class="mini-bar"><div class="mini-bar-fill {{ bar_tone }}" style="width:{{ bar }}%"></div></div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro row(name, key, value, meaning, formula, baseline) %}
+<tr>
+  <td><div class="tx-route-cell">{{ name }}</div><div class="tx-hash">{{ key }}</div></td>
+  <td><div class="tx-kwh">{{ value }}</div></td>
+  <td class="desc">{{ meaning }}<div class="formula">{{ formula }}</div></td>
+  <td class="desc">{{ baseline }}</td>
+</tr>
+{% endmacro %}
+
+{% macro table_head() %}
+<thead><tr><th>Metric</th><th>Value</th><th>What it means · how it's computed</th><th>Expected vs baseline</th></tr></thead>
+{% endmacro %}
+
+{% block title %}System Metrics{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='css/metrics.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">System Metrics</div>
+    <div class="page-sub">Admin · {{ today }} · Evidence for the three project claims</div>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="/systemMetrics">↻ Refresh</a>
+    <a class="btn primary" href="/metrics">↓ Raw JSON</a>
+  </div>
+</div>
+
+{% if error or not m %}
+<div class="panel"><div class="error-box">⚠ {{ error or "No metrics available." }}</div></div>
+{% else %}
+{% set ip = m.independent_production %}
+{% set cr = m.curtailment_reduction %}
+{% set co = m.co2_reduction %}
+{% set eb = m.energy_balance %}
+
+<div class="panel metrics-panel">
+  <div class="note" style="border-top:none">
+    <b>How to read this page.</b> The relayer reports one set of numbers computed from InfluxDB over the <b>last 4 days</b> (<code>range(start: -4d)</code>). They are grouped by the
+    <b>claim</b> each one supports. On their own they only show what the P2P system achieved; to <i>prove</i> a claim,
+    each number is later compared with the same metric from a <b>baseline scenario</b> (same households and profiles, no P2P trading).
+    See the baseline section at the bottom.
+  </div>
+</div>
+
+<!-- ============ CLAIM 1 ============ -->
+<section class="claim">
+  <div class="claim-head">
+    <div class="claim-tag">CLAIM 01</div>
+    <div class="claim-title">Independent Production</div>
+    <div class="claim-text">With P2P sharing, the community covers more of its own demand from local solar and depends less on the grid.</div>
+  </div>
+
+  <div class="kpi-row cols-3">
+    {{ kpi('Self-Sufficiency', pct(ip.self_sufficiency_rate), '%', 'Own PV + P2P bought, of load', 'green', ip.self_sufficiency_rate*100) }}
+    {{ kpi('Self-Consumption', pct(ip.self_consumption_rate), '%', 'Own PV used by same home', '', ip.self_consumption_rate*100) }}
+    {{ kpi('Grid Reliance', pct(ip.grid_reliance_rate), '%', 'Of load still imported', 'warn', ip.grid_reliance_rate*100, 'warn') }}
+    {{ kpi('P2P Trade Volume', ip.p2p_trade_volume, 'kWh', 'Household-to-household', 'info') }}
+    {{ kpi('P2P Participation', ip.p2p_participation, 'sellers', 'of ' ~ (m.household_count or '?') ~ ' households', 'purple') }}
+    {{ kpi('Autarky Steps', ip.autarky_hours, 'steps', 'Household-steps, zero import', 'green') }}
+  </div>
+
+  <div class="panel metrics-panel">
+    <div class="panel-header"><div class="panel-title">Claim 1 · Metric reference</div></div>
+    <table class="tx-table metric-table">
+      {{ table_head() }}
+      <tbody>
+        {{ row('Self-Sufficiency', 'selfSufficiencyRate', pct(ip.self_sufficiency_rate) ~ ' %',
+               'Share of total demand covered without the grid: a home own PV plus energy it bought from neighbours through P2P. Headline number for this claim.',
+               '(Σ min(gen, cons) + Σ p2p bought) ÷ Σ consumption', 'Higher than baseline. Without P2P the "p2p bought" term is 0, so baseline = own use ÷ load.') }}
+        {{ row('Self-Consumption', 'selfConsumptionRate', pct(ip.self_consumption_rate) ~ ' %',
+               'Share of generated PV that the same household consumes itself, step by step. P2P does not count here.',
+               'Σ min(gen, cons) ÷ Σ generation', 'Should be about equal to baseline: only own use counts. Use it as a control: if it differs, the two runs had different inputs.') }}
+        {{ row('Grid Reliance', 'gridRelianceRate', pct(ip.grid_reliance_rate) ~ ' %',
+               'Share of demand imported from the grid. Measured directly from grid_residual.import, not computed as 1 − self-sufficiency. Sanity check: SSR + grid reliance should be ≈ 100% (here ' ~ pct(ip.self_sufficiency_rate + ip.grid_reliance_rate) ~ ' %).',
+               'Σ grid import ÷ Σ consumption', 'Lower than baseline.') }}
+        {{ row('P2P Trade Volume', 'p2pTradeVolume', ip.p2p_trade_volume ~ ' kWh',
+               'Total energy sold between households (settlement amounts, grouped by seller). The bought total should be identical; if not, settlements are unbalanced.',
+               'Σ energy_settlements.amount', 'Baseline = 0 by definition. Mechanism, not outcome.') }}
+        {{ row('P2P Participation', 'p2pParticipation', ip.p2p_participation ~ ' sellers',
+               'Number of distinct households that sold energy at least once. A count, not a percentage, and buyers are not included. Here ' ~ ip.p2p_participation ~ ' of ' ~ (m.household_count or '?') ~ ' households sold.',
+               'count distinct(from) where amount > 0', 'Baseline = 0. If only one home sells, the results depend on that single home.') }}
+        {{ row('Autarky Steps', 'autarkyHours', ip.autarky_hours ~ ' steps',
+               'Number of grid_residual records where import = 0. It counts household-timesteps, not hours: two homes with 10 zero-import steps each give 20. Convert using the step length and household count before calling it hours.',
+               'count(grid_residual.import == 0)', 'Higher than baseline. Only steps with an explicit import record of 0 are counted.') }}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ CLAIM 2 ============ -->
+<section class="claim">
+  <div class="claim-head">
+    <div class="claim-tag">CLAIM 02</div>
+    <div class="claim-title">Curtailment Reduction</div>
+    <div class="claim-text">When production exceeds local demand, surplus is either wasted (curtailed) or traded. P2P should shrink the wasted part.</div>
+  </div>
+
+  <div class="kpi-row">
+    {{ kpi('Curtailment Rate', pct(cr.curtailment_rate), '%', 'Of generation wasted', 'red', cr.curtailment_rate*100, 'danger') }}
+    {{ kpi('Total Curtailed', cr.total_curtailment, 'kWh', 'Energy wasted', 'warn') }}
+    {{ kpi('Curtailment Events', cr.curtailment_events_frequency, '', 'Times it occurred', '') }}
+    {{ kpi('Surplus Absorbed', pct(cr.surplus_absorbed_by_p2p), '%', 'Surplus sold via P2P', 'green', cr.surplus_absorbed_by_p2p*100) }}
+  </div>
+
+  <div class="panel metrics-panel">
+    <div class="panel-header"><div class="panel-title">Claim 2 · Metric reference</div></div>
+    <table class="tx-table metric-table">
+      {{ table_head() }}
+      <tbody>
+        {{ row('Curtailment Rate', 'curtailmentRate', pct(cr.curtailment_rate) ~ ' %',
+               'Share of all generated PV that nobody could use and was curtailed. Headline number for this claim.',
+               'Σ grid_residual.curtail ÷ Σ generation', 'Lower than baseline. Without P2P nobody can buy the surplus, so more of it is curtailed.') }}
+        {{ row('Total Curtailment', 'totalCurtailment', cr.total_curtailment ~ ' kWh',
+               'Absolute wasted energy over the period. Read it with the rate: a low rate can simply mean low generation.',
+               'Σ grid_residual.curtail', 'Lower than baseline.') }}
+        {{ row('Curtailment Events', 'curtailmentEventsFrequency', cr.curtailment_events_frequency,
+               'Number of grid_residual records with curtail > 0. Like autarky steps this counts household-timesteps, so it grows with household count and data resolution. Shows frequency, not size.',
+               'count(curtail > 0)', 'Lower than baseline.') }}
+        {{ row('Surplus Absorbed by P2P', 'surplusAbsorbedByP2P', pct(cr.surplus_absorbed_by_p2p) ~ ' %',
+               'Of all energy a home generated beyond its own demand, how much was sold to a neighbour.',
+               'Σ p2p sold ÷ Σ max(0, gen − cons)', 'Baseline = 0 by definition. Higher means more surplus found a buyer.') }}
+      </tbody>
+    </table>
+
+    {% if eb %}
+    <div class="panel-header" style="border-top:1px solid var(--border)"><div class="panel-title">Where the generated energy went (derived)</div></div>
+    <div class="stack" style="margin-top:16px">
+      <div style="width:{{ eb.self_used/eb.generation*100 }}%;background:var(--primary)"></div>
+      <div style="width:{{ eb.p2p/eb.generation*100 }}%;background:var(--info)"></div>
+      <div style="width:{{ eb.curtailed/eb.generation*100 }}%;background:var(--danger)"></div>
+      <div style="width:{{ eb.other/eb.generation*100 }}%;background:var(--muted-light)"></div>
+    </div>
+    <div class="stack-legend">
+      <div class="legend-row"><div class="legend-dot" style="background:var(--primary)"></div>Own use {{ '%.1f'|format(eb.self_used) }} kWh</div>
+      <div class="legend-row"><div class="legend-dot" style="background:var(--info)"></div>P2P sold {{ '%.1f'|format(eb.p2p) }} kWh</div>
+      <div class="legend-row"><div class="legend-dot" style="background:var(--danger)"></div>Curtailed {{ '%.1f'|format(eb.curtailed) }} kWh</div>
+      <div class="legend-row"><div class="legend-dot" style="background:var(--muted-light)"></div>Exported / unallocated {{ '%.1f'|format(eb.other) }} kWh</div>
+    </div>
+    {% if eb.load %}
+    <div class="panel-header" style="border-top:1px solid var(--border)"><div class="panel-title">Where the demand was covered from (derived)</div></div>
+    <div class="stack" style="margin-top:16px">
+      <div style="width:{{ eb.self_used/eb.load*100 }}%;background:var(--primary)"></div>
+      <div style="width:{{ eb.p2p/eb.load*100 }}%;background:var(--info)"></div>
+      <div style="width:{{ eb.grid_import/eb.load*100 }}%;background:var(--warning)"></div>
+    </div>
+    <div class="stack-legend">
+      <div class="legend-row"><div class="legend-dot" style="background:var(--primary)"></div>Own PV {{ '%.1f'|format(eb.self_used) }} kWh</div>
+      <div class="legend-row"><div class="legend-dot" style="background:var(--info)"></div>P2P bought {{ '%.1f'|format(eb.p2p) }} kWh</div>
+      <div class="legend-row"><div class="legend-dot" style="background:var(--warning)"></div>Grid import {{ '%.1f'|format(eb.grid_import) }} kWh</div>
+    </div>
+    {% endif %}
+    <div class="note">
+      <b>Derived, not measured.</b> Generation = curtailed ÷ curtailment rate ≈ <b>{{ '%.1f'|format(eb.generation) }} kWh</b>.
+      Load = (own use + P2P) ÷ self-sufficiency ≈ <b>{{ '%.1f'|format(eb.load) if eb.load else '—' }} kWh</b>.
+      Grid import = load × grid reliance ≈ <b>{{ '%.1f'|format(eb.grid_import) if eb.grid_import else '—' }} kWh</b>
+      {% if eb.grid_import %}(× 0.5 kg/kWh = {{ '%.1f'|format(eb.grid_import*0.5) }} kg, which should match the CO₂ figure){% endif %}.
+      If it does not match, one of the inputs is inconsistent. Better still, have the relayer send generation, consumption and grid import directly.
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<!-- ============ CLAIM 3 ============ -->
+<section class="claim">
+  <div class="claim-head">
+    <div class="claim-tag">CLAIM 03</div>
+    <div class="claim-title">CO₂ Reduction</div>
+    <div class="claim-text">Every kWh supplied locally is a kWh not drawn from the grid, so less CO₂ is emitted. The reduction itself only appears when this is compared with the baseline.</div>
+  </div>
+
+  <div class="kpi-row cols-3">
+    {{ kpi('Grid CO₂ Emitted', co.total_co2, 'kg', 'Residual, from grid imports', 'warn') }}
+    {{ kpi('CO₂ per Household', co.co2_per_household, 'kg', 'Emitted per home', '') }}
+    {{ kpi('Renewable Fraction', pct(co.renewable_fraction_of_load), '%', 'Of load from local renewables', 'purple', co.renewable_fraction_of_load*100) }}
+  </div>
+
+  <div class="panel metrics-panel">
+    <div class="panel-header"><div class="panel-title">Claim 3 · Metric reference</div></div>
+    <table class="tx-table metric-table">
+      {{ table_head() }}
+      <tbody>
+        {{ row('Grid CO₂ Emitted', 'totalCO2', co.total_co2 ~ ' kg',
+               'Emissions from the energy still imported from the grid. This is what is still emitted, not what is avoided. CO₂ avoided = baseline value − this value.',
+               'Σ grid import × 0.5 kg/kWh (placeholder factor)', 'Lower than baseline. Use the same, real emission factor in both runs.') }}
+        {{ row('CO₂ per Household', 'co2PerHousehold', co.co2_per_household ~ ' kg',
+               'Emitted CO₂ divided by the number of households that have consumption data (' ~ (m.household_count or '?') ~ ' here). Lets runs of different size be compared.',
+               'totalCO2 ÷ N households', 'Lower than baseline.') }}
+        {{ row('Renewable Fraction of Load', 'renewableFractionOfLoad', pct(co.renewable_fraction_of_load) ~ ' %',
+               'Identical formula to self-sufficiency. It treats all local PV as renewable and all grid power as non-renewable.',
+               '= self-sufficiency rate', 'Higher than baseline.') }}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ BASELINE ============ -->
+<section class="claim">
+  <div class="claim-head">
+    <div class="claim-tag">NEXT STEP</div>
+    <div class="claim-title">Baseline Comparison</div>
+    <div class="claim-text">A metric on its own proves nothing. The claim holds only if the P2P run beats a run where the only thing missing is P2P.</div>
+  </div>
+
+  <div class="panel metrics-panel">
+    <div class="panel-header"><div class="panel-title">Scenario vs baseline · baseline not yet loaded</div></div>
+    <table class="tx-table metric-table">
+      <thead><tr><th>Claim · Metric</th><th>P2P scenario</th><th>Baseline</th><th>Δ</th><th>Better when</th></tr></thead>
+      <tbody>
+        {% for claim, name, val, up in [
+          ('1', 'Self-sufficiency', pct(ip.self_sufficiency_rate) ~ ' %', true),
+          ('1', 'Grid reliance', pct(ip.grid_reliance_rate) ~ ' %', false),
+          ('1', 'P2P trade volume', ip.p2p_trade_volume ~ ' kWh', true),
+          ('2', 'Curtailment rate', pct(cr.curtailment_rate) ~ ' %', false),
+          ('2', 'Surplus absorbed by P2P', pct(cr.surplus_absorbed_by_p2p) ~ ' %', true),
+          ('3', 'Grid CO₂ emitted', co.total_co2 ~ ' kg', false)] %}
+        <tr>
+          <td><div class="tx-route-cell">{{ name }}</div><div class="tx-hash">Claim 0{{ claim }}</div></td>
+          <td><div class="tx-kwh">{{ val }}</div></td>
+          <td><span class="badge pending">pending</span></td>
+          <td class="desc">—</td>
+          <td class="desc">{{ '↑ higher' if up else '↓ lower' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <ol class="steps">
+      <li><b>Run the baseline.</b> Same households, same load and PV profiles, same time window (use a fixed start/stop in the Flux <code>range()</code>, not the rolling <code>-4d</code>) and same CO₂ factor, but with P2P switched off: each home uses its own PV, the rest is curtailed or exported, and the deficit comes from the grid.</li>
+      <li><b>Store it in the same shape.</b> The baseline run returns the same <code>SystemMetrics</code> object, so every field lines up one-to-one.</li>
+      <li><b>Compute Δ = scenario − baseline</b> for each metric (<code>compare_metrics()</code> in the schema file). Use absolute differences (percentage points for rates), because relative change is undefined when the baseline is 0 (P2P volume, surplus absorbed). CO₂ avoided = baseline emitted − scenario emitted.</li>
+      <li><b>Judge by direction.</b> Each metric has a "better when" direction. A claim is supported when its headline metrics (self-sufficiency, curtailment rate, CO₂ emitted) all improve, and the mechanism metrics (P2P volume, surplus absorbed) are above 0. Self-consumption should stay the same in both runs.</li>
+      <li><b>Repeat.</b> One run is an anecdote. Use several days/seasons and report the mean Δ and its spread.</li>
+    </ol>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

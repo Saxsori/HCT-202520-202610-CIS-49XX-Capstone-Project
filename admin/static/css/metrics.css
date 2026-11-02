@@ -1,0 +1,31 @@
+/* Uses the same tokens + components as dashboard.css (load that first) */
+.claim { margin-bottom: 34px; }
+.claim-head { margin-bottom: 14px; }
+.claim-tag { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 1.5px; color: var(--primary); }
+.claim-title { font-family: var(--font-display); font-size: 28px; letter-spacing: 1px; color: var(--text); margin-top: 2px; }
+.claim-text { font-size: 13px; color: var(--muted); max-width: 760px; line-height: 1.55; margin-top: 4px; }
+
+.kpi-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.kpi-card .mini-bar { width: 100%; margin-top: 12px; display: block; }
+.kpi-card .mini-bar-fill.warn { background: var(--warning); }
+.kpi-card .mini-bar-fill.danger { background: var(--danger); }
+.kpi-value.warn { color: var(--warning); }
+.kpi-value.red { color: var(--danger); }
+
+.metrics-panel { margin-bottom: 16px; }
+.metric-table thead th { color: var(--muted); }
+.metric-table thead th:last-child { text-align: left; }
+.metric-table td { vertical-align: top; }
+.metric-table .tx-kwh { text-align: left; }
+.metric-table .tx-hash { color: var(--muted); }
+.metric-table td.desc { color: var(--text); opacity: .85; font-size: 12.5px; line-height: 1.6; max-width: 360px; }
+.metric-table .formula { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); opacity: 1; margin-top: 6px; }
+
+.stack { display: flex; height: 12px; border-radius: 3px; overflow: hidden; background: var(--border-strong); margin: 4px 20px 14px; }
+.stack > div { height: 100%; }
+.stack-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 0 20px 16px; }
+.note { padding: 14px 20px; font-size: 12px; color: var(--muted); line-height: 1.6; border-top: 1px solid var(--border); }
+.note b { color: var(--text); }
+.steps { padding: 6px 20px 18px 40px; font-size: 13px; color: var(--muted); line-height: 1.65; }
+.steps li { margin-top: 8px; } .steps b { color: var(--text); }
+.error-box { padding: 24px; color: var(--danger); font-family: var(--font-mono); font-size: 12px; }

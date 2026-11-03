@@ -79,7 +79,7 @@ export async function savePendingClaim(claimId: string, data: { stepTs: number }
 }
 
 // takePendingClaim removes the claim from the pending claims set and returns the claim data, or null if it was not found
-// this is used by the matching engine to ensure that only one instance of the relayer processes a claim.
+// this is used by the matching engine to ensure that only one instance of the energyhub processes a claim.
 // the claim data is stored in a hash with the claim ID as the key and the claim data as the value
 export async function takePendingClaim(claimId: string) {
 	const raw = await redisClient.getDel(`energy:pending-claim:${claimId}`);
@@ -87,8 +87,8 @@ export async function takePendingClaim(claimId: string) {
 	return raw ? JSON.parse(raw) : null;
 }
 
-// atomic: the release of the step marker is separate from the claim data, so that the matching engine can ensure that only one instance of the relayer processes a claim.
-// This is used by the matching engine to ensure that only one instance of the relayer processes a claim.
+// atomic: the release of the step marker is separate from the claim data, so that the matching engine can ensure that only one instance of the energyhub processes a claim.
+// This is used by the matching engine to ensure that only one instance of the energyhub processes a claim.
 // it removes the claim ID from the set of claims associated with the step, and if that was the last claim for the step, it removes the step marker from the index.
 export function releaseStepClaim (stepTs: number, claimId: string) {
 	return redisClient.sRem(stepClaimsKey(stepTs), claimId);

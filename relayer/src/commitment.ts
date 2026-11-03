@@ -1,5 +1,14 @@
 import { ethers } from 'ethers';
-import { TradeMatchWithAddress } from '../types/trade-match.types';
+import type { AddressLike } from 'ethers/address';
+
+
+
+export interface TradeMatchWithAddress {
+	from: AddressLike;
+	to: AddressLike;
+	amount: bigint;
+	price: bigint;
+}
 
 export function encodeTransfers(transfers: TradeMatchWithAddress[]): string {
 	// abi coder expects an array of tuples, so we need to convert our array of objects into the correct format.

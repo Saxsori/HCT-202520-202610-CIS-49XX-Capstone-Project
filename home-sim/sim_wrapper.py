@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-HEDGE -> Relayer simulator
+HEDGE -> EnergyHub simulator
 
 Layer 1  Data engine        HedgeEngine (real HEDGE) / MockEngine (synthetic, for testing)
 Layer 2  Wrapper / loop     build_households() + simulate()
-Layer 3  Relayer client     RelayerClient (HTTP POST, retries, dry-run)
+Layer 3  EnergyHub client     EnergyHubClient (HTTP POST, retries, dry-run)
 
 Settings precedence (highest first):
   command-line flags  >  environment variables  >  config.yaml  >  built-in defaults
-Environment variables: RELAYER_URL, RELAYER_TOKEN, HEDGE_PATH, SIM_CONFIG
+Environment variables: ENERGYHUB_URL, ENERGYHUB_TOKEN, HEDGE_PATH, SIM_CONFIG
 """
 import argparse
 import itertools
@@ -62,7 +62,7 @@ class HedgeEngine:
 
 
 class MockEngine:
-    """Synthetic stand-in so you can test the relayer side without HEDGE."""
+    """Synthetic stand-in so you can test the energyhub side without HEDGE."""
 
     def __init__(self, n_homes: int, intervals: int = 24, seed: int = 0):
         self.n_homes, self.n = n_homes, intervals
@@ -123,7 +123,7 @@ def simulate(engine, households, days: int, start: datetime):
             for i, h in enumerate(households):
                 consumption = float(loads[i, t])
                 generation = float(pv[i, t]) if h.kind == "prosumer" else 0.0
-                # Matches the relayer's EnergyUpdate interface exactly (no extra fields)
+                # Matches the energyhub's EnergyUpdate interface exactly (no extra fields)
                 yield {
                     "timestamp": ts.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "consumption": round(consumption, 5),   # kWh in this interval
@@ -133,9 +133,9 @@ def simulate(engine, households, days: int, start: datetime):
 
 
 # --------------------------------------------------------------------------- #
-# Layer 3: relayer client
+# Layer 3: energyhub client
 # --------------------------------------------------------------------------- #
-class RelayerClient:
+class EnergyHubClient:
     def __init__(self, url=None, token=None, timeout=10, retries=3, dry_run=False,
                  failed_path="failed.jsonl"):
         self.url, self.timeout, self.retries, self.dry_run = url, timeout, retries, dry_run
@@ -194,14 +194,14 @@ def load_settings():
     if os.path.exists(args.config):
         with open(args.config) as f:
             cfg = yaml.safe_load(f) or {}
-        for section in ("relayer", "simulation"):
+        for section in ("energyhub", "simulation"):
             s.update({k: v for k, v in (cfg.get(section) or {}).items() if k in DEFAULTS})
     else:
         log.warning("Config file %s not found; using defaults", args.config)
 
     s["households"] = cfg.get("households")
 
-    for env, key in (("RELAYER_URL", "url"), ("RELAYER_TOKEN", "token"), ("HEDGE_PATH", "hedge_path")):
+    for env, key in (("ENERGYHUB_URL", "url"), ("ENERGYHUB_TOKEN", "token"), ("HEDGE_PATH", "hedge_path")):
         if os.environ.get(env):  # empty values are treated as unset
             s[key] = os.environ[env]
     for key in DEFAULTS:
@@ -210,7 +210,7 @@ def load_settings():
             s[key] = v
 
     if not s["dry_run"] and not s["url"]:
-        p.error("relayer url is required (config.yaml, RELAYER_URL or --url) unless dry_run is set")
+        p.error("energyhub url is required (config.yaml, ENERGYHUB_URL or --url) unless dry_run is set")
     if not s["mock"] and not s["hedge_path"]:
         p.error("hedge_path is required (config.yaml, HEDGE_PATH or --hedge-path) unless mock is set")
     # --consumers/--prosumers on the command line override the households list in the config
@@ -241,7 +241,7 @@ def main():
     start = (datetime.strptime(str(s["start_date"]), "%Y-%m-%d").replace(tzinfo=timezone.utc)
              if s["start_date"]
              else datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0))
-    client = RelayerClient(s["url"], s["token"], s["timeout"], s["retries"], s["dry_run"], failed_path)
+    client = EnergyHubClient(s["url"], s["token"], s["timeout"], s["retries"], s["dry_run"], failed_path)
 
     n_pro = sum(h.kind == "prosumer" for h in households)
     log.info("%d consumers + %d prosumers, %s day(s) -> %s", len(households) - n_pro, n_pro,

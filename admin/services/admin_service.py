@@ -3,6 +3,7 @@ from data.database import SessionLocal
 from data.models import Admin
 from data.repositories.admin_repository import AdminRepository
 from core.security import hash_password
+from core.config import settings
  
  
 def create_admin_entity(username: str, password: str) -> Admin:
@@ -28,8 +29,8 @@ def setup_admin(repo: AdminRepository, username: str, password: str):
  
  
 def create_admin_if_missing() -> None:
-    username = os.getenv("ADMIN_USERNAME", "admin")
-    password = os.getenv("ADMIN_PASSWORD")
+    username = settings.ADMIN_USERNAME
+    password = settings.ADMIN_PASSWORD
  
     if not password:
         raise RuntimeError("ADMIN_PASSWORD not set")

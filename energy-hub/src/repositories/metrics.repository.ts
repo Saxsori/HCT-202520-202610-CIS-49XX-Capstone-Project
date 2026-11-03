@@ -4,6 +4,8 @@ import { env } from '../config/env';
 
 const bucket = env.influxDbBucket;
 const CO2_EMISSION_FACTOR = 0.5; // kg CO₂ per kWh consumed, this is a placeholder value and should be replaced with the actual emission factor based on the energy mix of the grid
+// range is all days
+const rangeStart = `-7d`;
 
 type selfConsumptionResult = {
 	householdId: string;
@@ -50,7 +52,7 @@ export async function querySelfConsumption() : Promise<selfConsumptionResult[]> 
 	// ensure both consumption and generation are present for the household, otherwise self-consumption is 0
 	const fluxQuery = `
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "energy")
 			|> filter(fn: (r) => r._field == "consumption" or r._field == "generation")
 			|> group(columns: ["householdId"])
@@ -73,7 +75,7 @@ export async function queryP2PBuy() : Promise<p2pBuyResult[]> {
 	// so energy bought for all households in the last 24h can be computed by summing the 'amount' field from the energy settlement events where the household is the buyer
 	const fluxQuery = `
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "energy_settlements" and r._field == "amount")
 			|> group(columns: ["to"])
 			|> sum(column: "_value")
@@ -92,7 +94,7 @@ export async function queryP2PSell() : Promise<p2pSellResult[]>	 {
 	// so energy sold for all households in the last 24h can be computed by summing the 'amount' field from the energy settlement events where the household is the seller
 	const fluxQuery = `
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "energy_settlements" and r._field == "amount")
 			|> group(columns: ["from"])
 			|> sum(column: "_value")
@@ -111,7 +113,7 @@ export async function queryGridBuy() : Promise<gridBuyResult[]> {
 	// so energy bought from the grid for all households in the last 24h can be computed by summing the 'amount' field from the energy settlement events where the household is the buyer and the seller is the grid
 	const fluxQuery = `
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "grid_residual" and r._field == "import")
 			|> group(columns: ["householdId"])
 			|> sum(column: "_value")
@@ -128,7 +130,7 @@ export async function queryTotalConsumptionAndGeneration() : Promise<totalConsum
 	// Query the total consumption and generation metrics for all households in the last 24h
 	const fluxQuery = `
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "energy")
 			|> filter(fn: (r) => r._field == "consumption" or r._field == "generation")
 			|> group(columns: ["_field"])
@@ -182,7 +184,7 @@ async function scalar(flux: string): Promise<number> {
 export async function queryAutarkyHours() : Promise<number> {
 	return scalar(`
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "grid_residual" and r._field == "import")
 			|> filter(fn: (r) => r._value == 0.0)
 			|> group()
@@ -194,7 +196,7 @@ export async function queryAutarkyHours() : Promise<number> {
 export async function queryP2PParticipation() : Promise<number> {
 	return scalar(`
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "energy_settlements" and r._field == "amount" and r._value > 0.0)
 			|> group()
 			|> distinct(column: "from")
@@ -208,7 +210,7 @@ export async function queryP2PParticipation() : Promise<number> {
 export async function queryCurtailmentEvents() : Promise<number> {
 	return scalar(`
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "grid_residual" and r._field == "curtail" and r._value > 0.0)
 			|> group()
 			|> count()
@@ -228,7 +230,7 @@ export async function queryCurtailmentRate(): Promise<number> {
 export async function queryTotalCurtailment() : Promise<number> {
 	return scalar(`
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "grid_residual" and r._field == "curtail")
 			|> group()
 			|> sum(column: "_value")
@@ -239,7 +241,7 @@ export async function queryTotalCurtailment() : Promise<number> {
 export async function queryTotalSurplus(): Promise<number> {
 	return scalar(`
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "energy")
 			|> filter(fn: (r) => r._field == "consumption" or r._field == "generation")
 			|> group(columns: ["householdId"])
@@ -272,7 +274,7 @@ export async function queryCO2PerHousehold() : Promise<number> {
 	const totalCO2 = await queryTotalCO2();
 	const n = await scalar(`
 		from(bucket: "${bucket}")
-			|> range(start: -4d)
+			|> range(start: ${rangeStart})
 			|> filter(fn: (r) => r._measurement == "energy" and r._field == "consumption")
 			|> group()
 			|> distinct(column: "householdId")

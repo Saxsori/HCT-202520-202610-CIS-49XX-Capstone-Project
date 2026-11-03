@@ -1,4 +1,4 @@
-// This file contains timing-related constants and functions for the relayer service.
+// This file contains timing-related constants and functions for the energyhub service.
 
 
 // Converts a string to a number, returning a default value if the string is undefined, empty, or not a finite number.
@@ -9,8 +9,8 @@ const num = (v: string | undefined, d: number) => {
 
 // The steps is the duration of a single time step in seconds. It is used to group energy updates into discrete intervals for processing.
 // the measurement interval of the simulator is 60 seconds, so we use that as the default value for STEP_SECONDS.
-// it means that each step represents 60 seconds of energy data, and the relayer service will process energy updates in these discrete intervals.
-// the resolution of the relayer service is one update per household per step, which means that each household can only send one energy update for each step interval.
+// it means that each step represents 60 seconds of energy data, and the energyhub service will process energy updates in these discrete intervals.
+// the resolution of the energyhub service is one update per household per step, which means that each household can only send one energy update for each step interval.
 // This ensures that the matching engine receives a consistent and manageable stream of data for processing.
 
 
@@ -18,7 +18,7 @@ const num = (v: string | undefined, d: number) => {
 // Data resolution: one update per household per step. Must equal the simulator's STEP_SECONDS.
 // STEP_SECONDS is the duration of a single time step in seconds. It is used to group energy updates into discrete intervals for processing.
 export const STEP_SECONDS = num(process.env.STEP_SECONDS, 60);
-// STEP_MS is the duration of a single time step in milliseconds. It is derived from STEP_SECONDS and is used for time calculations in the relayer service.
+// STEP_MS is the duration of a single time step in milliseconds. It is derived from STEP_SECONDS and is used for time calculations in the energyhub service.
 export const STEP_MS = STEP_SECONDS * 1000;
 // Converts a timestamp in milliseconds to the corresponding step timestamp, which is the start of the step interval that contains the given timestamp.
 export const toStepTs = (ms: number) => Math.floor(ms / STEP_MS) * STEP_MS;

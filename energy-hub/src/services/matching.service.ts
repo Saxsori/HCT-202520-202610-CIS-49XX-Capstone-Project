@@ -3,7 +3,6 @@ import { getDueSteps, takeStep, countStepClaims } from '../repositories/redis.re
 import { settleMatches, SettleResult } from './settlement.service';
 import { simpleGreedyMatch } from '../utils/matching.algo';
 import { ResolvedMatch } from '../types/trade-match.types';
-import { relayerSigner } from '../repositories/blockchain.repository';
 import { flushInflux, writeMatch, writeResidual, writeEnergySettlement } from '../repositories/influx.repository';
 import { CLOSE_DELAY_MS, CLAIM_WAIT_MS, ENGINE_POLL_MS, EXPORT_CAP_KWH, P2P_ENABLED, STEP_MS } from '../config/timing';
 
@@ -32,10 +31,10 @@ export async function runMatchingEngine() {
 			for (const stepTs of due) await runStep(stepTs);
 		} catch (err) {
 			// If an error occurs in the matching engine loop, 
-			// we reset the relayer signer's nonce to ensure that subsequent transactions are sent correctly.
+			// we reset the energyhub signer's nonce to ensure that subsequent transactions are sent correctly.
 			// if we don't reset the nonce, we may encounter issues with transaction ordering and nonce mismatches,
 			// which can lead to failed transactions and inconsistent state.
-			relayerSigner.reset();
+			// energyhubSigner.reset();
 			console.error('[Engine] error in matching engine loop:', err);
 			await sleep(5000);
 		}

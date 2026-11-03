@@ -1,17 +1,17 @@
 services:
   hedge-sim:
     build: .
-    image: hedge-relayer-sim
+    image: hedge-energyhub-sim
     environment:
       # Read from .env (see .env.example). Empty = fall back to config.yaml
-      RELAYER_URL: http://relayer:3000/energy
+      ENERGYHUB_URL: http://energy-hub:3000/energy
     volumes:
       - ./config.yaml:/app/config.yaml:ro   # settings live outside the image
       - ./output:/output                    # failed.jsonl ends up here
     networks:
-      - hct-202520-202610-cis-49xx-capstone-project_relayer-simulator-network
+      - hct-202520-202610-cis-49xx-capstone-project_energyhub-simulator-network
     restart: "no"   # use "unless-stopped" together with days: 0 for a continuous feed
  
 networks:
-  hct-202520-202610-cis-49xx-capstone-project_relayer-simulator-network:
-    external: true   # must already exist, e.g. created by the relayer's own compose file
+  hct-202520-202610-cis-49xx-capstone-project_energyhub-simulator-network:
+    external: true   # must already exist, e.g. created by the energyhub's own compose file

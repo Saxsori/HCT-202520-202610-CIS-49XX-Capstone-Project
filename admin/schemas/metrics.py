@@ -10,7 +10,7 @@ Rate = Annotated[float, Field(ge=0, le=1)]
 
 
 class _Camel(BaseModel):
-    """Relayer sends camelCase; we use snake_case in Python."""
+    """EnergyHub sends camelCase; we use snake_case in Python."""
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
 
@@ -46,7 +46,7 @@ class SystemMetrics(_Camel):
 
     @property
     def household_count(self) -> Optional[int]:
-        """Derived: totalCO2 / co2PerHousehold. Better: have the relayer send householdCount."""
+        """Derived: totalCO2 / co2PerHousehold. Better: have the energyhub send householdCount."""
         co = self.co2_reduction
         return round(co.total_co2 / co.co2_per_household) if co.co2_per_household else None
 

@@ -2,12 +2,13 @@ import { ethers } from 'ethers';
 import { EnergyUpdate } from '../types/energy.types';
 import { currentEpoch, computeClaimId } from '../utils/claim';
 import { resolveHouseholdIdToAddress } from '../repositories/wallet.repository';
-import { relayerSigner, tokenContractWritter, minAttestorContractWritter, minAttestorContractHttp, sendTx } from '../repositories/blockchain.repository';
+import { minAttestorContractHttp } from '../repositories/blockchain.repository';
 import { setNetEnergy, savePendingClaim, publishProductionClaim, markStepSeen, touchStep } from '../repositories/redis.repository';
 import { queryHouseholdEnergy, writeConsumption, writeUnattestedResidual } from '../repositories/influx.repository';
 import { sendEnergyUpdate } from '../sockets';
 import { finalizeClaim } from './claim.service';
 import { STEP_SECONDS, CLAIM_EXPIRY_MS, toStepTs } from '../config/timing';
+import { relayer } from '../repositories/relayer.repository';
 
 const POLL_MS = 1500;
 
@@ -25,7 +26,7 @@ export async function ingestEnergyUpdate(update: EnergyUpdate): Promise<Date> {
 	// touch the step so that the matching engine sees it, even if no household has sent data for it yet
 	await touchStep(stepTs);
 
-	console.log(`[Relayer] ingested energy update for household=${householdId} consumption=${consumption} generation=${generation} timestamp=${ts.toISOString()}`);
+	console.log(`[EnergyHub] ingested energy update for household=${householdId} consumption=${consumption} generation=${generation} timestamp=${ts.toISOString()}`);
 	// Always store the last consumption for the household, even if it's a prosumer, so we can compute residuals later
 	await writeConsumption(householdId, consumption, stepDate, generation);
 	sendEnergyUpdate(householdId, {
@@ -43,7 +44,7 @@ export async function ingestEnergyUpdate(update: EnergyUpdate): Promise<Date> {
 			await submitProductionClaim(update, stepTs);
 		} catch (err: any) {
 			// If the claim submission fails, we log the error and write an unattested residual to InfluxDB
-			console.error('[Relayer] production claim failed:', err.message);
+			console.error('[EnergyHub] production claim failed:', err.message);
 			await writeUnattestedResidual(householdId, generation, consumption, stepDate);
 		}
 	} else {
@@ -65,7 +66,7 @@ async function submitProductionClaim(update: EnergyUpdate, stepTs: number) {
 		householdId, generation, consumption, stepTs 
 	});
 	if (!saved) {
-		console.warn(`[Relayer] claim ${claimId} already exists for this epoch, skipping`);
+		console.warn(`[EnergyHub] claim ${claimId} already exists for this epoch, skipping`);
 		throw new Error(`claim ${claimId} already pending`);
 	}
 
@@ -74,24 +75,15 @@ async function submitProductionClaim(update: EnergyUpdate, stepTs: number) {
 		console.log('Resolved address:', walletUser.wallet_address);
 		if (!walletUser) throw new Error(`No wallet user found for householdId=${householdId}`);
 
-		const mintAmount = ethers.parseUnits(generation.toString(), 18);
-		const mintData = tokenContractWritter.interface.encodeFunctionData('mint', [walletUser.wallet_address, mintAmount]);
-		console.log(`[INFO] Minting data prepared for claimId=${claimId}, householdId=${update.householdId}, amount=${update.generation}, epoch=${epoch}`);
-		
-		// Submit the claim to the EnergyMintAttestor contract using the relayer's signer. The transaction is sent and we wait for it to be confirmed on the blockchain.
-		const receipt = await sendTx(async () => {
-			const t = await minAttestorContractWritter.submitClaim(claimId, walletUser.wallet_address, mintAmount, mintData);
-			return await t.wait();
-		});
+		await relayer.submitClaim(claimId, walletUser.wallet_address, generation);
 
 		await publishProductionClaim({ claimId, householdId, amount: generation, epoch });
-		console.log(`[Relayer][SUCCESS] claim submitted: ${claimId} household=${householdId} amount=${generation} epoch=${epoch} tx=${receipt.hash}`);
+		console.log(`[EnergyHub][SUCCESS] claim submitted: ${claimId} household=${householdId} amount=${generation} epoch=${epoch}`);
 		executeWhenApproved(claimId).catch(err => {
-			console.error(`[Relayer][ERROR] executeWhenApproved failed for ${claimId} household=${householdId} amount=${generation} epoch=${epoch}:`, err.message);
+			console.error(`[EnergyHub][ERROR] executeWhenApproved failed for ${claimId} household=${householdId} amount=${generation} epoch=${epoch}:`, err.message);
 		});
 	} catch (err: any) {
-		relayerSigner.reset(); // resync nonce after a failed tx
-		console.error(`[Relayer][ERROR] claim submission failed for ${claimId} household=${householdId} amount=${generation} epoch=${epoch}:`, err.message);
+		console.error(`[EnergyHub][ERROR] claim submission failed for ${claimId} household=${householdId} amount=${generation} epoch=${epoch}:`, err.message);
 		await finalizeClaim(claimId, 'failed', err.shortMessage ?? err.message);
 	}
 }
@@ -110,13 +102,10 @@ async function executeWhenApproved(claimId: string) {
 		if (c.rejected) return finalizeClaim(claimId, 'rejected');
 		if (c.approvalCount >= threshold) {
 			try {
-				await sendTx(async () => {
-					const t = await minAttestorContractWritter.executeClaim(claimId);
-					await t.wait();
-				});
+				await relayer.executeClaim(claimId);
 			} catch {
 				// if the execution fails, we will try again until the deadline, or the sweeper will resolve it
-				console.warn(`[Relayer] executeClaim failed for ${claimId}, will retry until deadline or sweeper resolves it`);
+				console.warn(`[EnergyHub] executeClaim failed for ${claimId}, will retry until deadline or sweeper resolves it`);
 			}
 			continue;
 		}

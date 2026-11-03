@@ -1,9 +1,9 @@
 import { ethers } from 'ethers';
 import deployment from '../contracts/contract-address.json';
-import { encodeTransfers } from '../utils/commitment';
-import { paymentContractReader, tokenContractReader, settlementContractWritter, sendTx } from '../repositories/blockchain.repository';
+import { paymentContractReader, tokenContractReader } from '../repositories/blockchain.repository';
 import { ResolvedMatch, TradeMatchWithAddress } from '../types/trade-match.types';
 import { AddressLike } from 'ethers';
+import { relayer } from '../repositories/relayer.repository';
 
 
 export type SettleResult = { settled: boolean; status: 'settled' | 'failed' | 'dropped'; reason?: string; txHash?: string };
@@ -38,59 +38,32 @@ export async function settleMatches(matches: ResolvedMatch[]): Promise<SettleRes
 			price: matches[i].price,
 		})
 	);
-	// 2. Compute the correct batchHash using keccak256(abi.encode(transfers))
-	// The batch hash is computed by first encoding the transfers using the encodeTransfers function, which formats the data according to the expected structure for the smart contract.
-	// Then, we compute the keccak256 hash of the encoded data using ethers.keccak256, which gives us a unique identifier for this batch of matches.
-	// This hash can be used for on-chain verification to ensure that the batch of matches we are submitting is consistent and has not been tampered with.
-	const encoded = encodeTransfers(transfers);
-	const batchHash  = ethers.keccak256(encoded);
-	console.log(`[Settlement] Computed keccak256 hash: ${batchHash }`);
+	// // 2. Compute the correct batchHash using keccak256(abi.encode(transfers))
+	// // The batch hash is computed by first encoding the transfers using the encodeTransfers function, which formats the data according to the expected structure for the smart contract.
+	// // Then, we compute the keccak256 hash of the encoded data using ethers.keccak256, which gives us a unique identifier for this batch of matches.
+	// // This hash can be used for on-chain verification to ensure that the batch of matches we are submitting is consistent and has not been tampered with.
+	// const encoded = encodeTransfers(transfers);
+	// const batchHash  = ethers.keccak256(encoded);
+	// console.log(`[Settlement] Computed keccak256 hash: ${batchHash }`);
     
 	// 3. Submit the batch of matches for settlement on-chain using the settlement contract's settleBatch function.
 	// The sendTx function is used to ensure that the transaction is sent in order and that nonce management is handled correctly.
-    try {
-		const receipt = await sendTx(async () => {
-			const t = await settlementContractWritter.settleBatch(transfers, batchHash);
-			return await t.wait();
-		});
-        console.log(`[Settlement] Transaction sent: ${receipt.transactionHash}`);
-        if (!receipt) throw new Error('no receipt');
-        console.log(`[Settlement] Transaction confirmed in block ${receipt.blockNumber}`);
-
-		// 4. Parse the transaction receipt to determine the outcome of each match settlement.
-		// The transaction receipt contains logs that indicate whether each match was settled successfully or failed.
-		// We iterate over the logs and check for events emitted by the settlement contract, specifically looking for "MatchSettled" and "MatchFailed" events.
-		// For each match, we record whether it was settled successfully or failed, and update the results array accordingly.
-		const outcomes: boolean[] = [];
-		for (const log of receipt.logs) {
-			if (log.address.toLowerCase() !== deployment.EnergySettlement.toLowerCase()) continue;
-			let parsed;
-			try { parsed = settlementContractWritter.interface.parseLog(log); } catch { continue; }
-			if (parsed?.name === 'MatchSettled') outcomes.push(true);
-			else if (parsed?.name === 'MatchFailed') outcomes.push(false);
-		}
-
-		// 5. Check if the number of outcomes matches the number of submitted matches. If there is a mismatch, we treat all matches as failed and log an error.
-		// This can happen if the transaction receipt does not contain the expected number of events, which may indicate an issue with the contract or the transaction itself.
-		if (outcomes.length !== submit.length) {
-			console.error(`[Settlement] receipt has ${outcomes.length} outcomes for ${submit.length} transfers (tx ${receipt.hash}). Treating all as failed.`);
-			submit.forEach(i => { results[i] = { settled: false, status: 'failed', reason: 'receipt mismatch', txHash: receipt.hash }; });
+	try {
+		const resp = await relayer.settle(transfers);
+		if (resp.outcomes.length !== submit.length) {
+			console.error(`[Settlement] ${resp.outcomes.length} outcomes for ${submit.length} transfers (tx ${resp.txHash}). Treating all as failed.`);
+			submit.forEach(i => { results[i] = { settled: false, status: 'failed', reason: 'receipt mismatch', txHash: resp.txHash }; });
 			return results;
 		}
-
-		// 6. for each match, record whether it was settled successfully or failed, and update the results array accordingly.
-		// We use the submit array to map the outcomes back to the original matches, ensuring that we correctly associate each outcome with the corresponding match.
 		submit.forEach((i, k) => {
-			results[i] = outcomes[k]
-				? { settled: true, status: 'settled', txHash: receipt.hash }
-				: { settled: false, status: 'failed', reason: 'MatchFailed on-chain', txHash: receipt.hash };
+			results[i] = resp.outcomes[k]
+				? { settled: true, status: 'settled', txHash: resp.txHash }
+				: { settled: false, status: 'failed', reason: 'MatchFailed on-chain', txHash: resp.txHash };
 		});
-		console.log(`[Settlement] tx ${receipt.hash}: ${outcomes.filter(Boolean).length}/${submit.length} settled`);
-    } catch (error: any) {
-		// If the transaction fails, we catch the error and log it. We also update the results array to indicate that all submitted matches failed due to the transaction error.
-        console.error('[Settlement] batch failed:', error.shortMessage ?? error.message);
-		submit.forEach(i => { results[i] = { settled: false, status: 'failed', reason: error.shortMessage ?? error.message }; });
-    }
+	} catch (err: any) {
+		console.error('[Settlement] batch failed:', err.message);
+		submit.forEach(i => { results[i] = { settled: false, status: 'failed', reason: err.message }; });
+	}
 	return results;
 }
 

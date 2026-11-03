@@ -53,7 +53,7 @@
 
 <div class="panel metrics-panel">
   <div class="note" style="border-top:none">
-    <b>How to read this page.</b> The relayer reports one set of numbers computed from InfluxDB over the <b>last 4 days</b> (<code>range(start: -4d)</code>). They are grouped by the
+    <b>How to read this page.</b> The energyhub reports one set of numbers computed from InfluxDB over the <b>last 4 days</b> (<code>range(start: -4d)</code>). They are grouped by the
     <b>claim</b> each one supports. On their own they only show what the P2P system achieved; to <i>prove</i> a claim,
     each number is later compared with the same metric from a <b>baseline scenario</b> (same households and profiles, no P2P trading).
     See the baseline section at the bottom.
@@ -172,7 +172,7 @@
       Load = (own use + P2P) ÷ self-sufficiency ≈ <b>{{ '%.1f'|format(eb.load) if eb.load else '—' }} kWh</b>.
       Grid import = load × grid reliance ≈ <b>{{ '%.1f'|format(eb.grid_import) if eb.grid_import else '—' }} kWh</b>
       {% if eb.grid_import %}(× 0.5 kg/kWh = {{ '%.1f'|format(eb.grid_import*0.5) }} kg, which should match the CO₂ figure){% endif %}.
-      If it does not match, one of the inputs is inconsistent. Better still, have the relayer send generation, consumption and grid import directly.
+      If it does not match, one of the inputs is inconsistent. Better still, have the energyhub send generation, consumption and grid import directly.
     </div>
     {% endif %}
   </div>

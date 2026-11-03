@@ -17,12 +17,12 @@ templates = Jinja2Templates(directory="templates")
 @router.get("/metrics", status_code=status.HTTP_200_OK,
             response_model=SystemMetrics, response_model_by_alias=True)
 def fetch_metrics():
-    logger.info("Fetching metrics from relayer")
+    logger.info("Fetching metrics from energyhub")
     try:
         return MetricsService.get_metrics()
     except Exception as e:
         logger.error(f"Error occurred while fetching metrics: {e}")
-        raise HTTPException(status_code=500, detail="Error fetching metrics from relayer")
+        raise HTTPException(status_code=500, detail="Error fetching metrics from energyhub")
 
 
 
@@ -33,7 +33,7 @@ def system_metrics(request: Request, admin=Depends(require_admin)):
         metrics = MetricsService.get_metrics()
     except Exception as e:
         logger.error(f"Metrics page: {e}")
-        error = "Could not load metrics from the relayer."
+        error = "Could not load metrics from the energyhub."
     return templates.TemplateResponse("metrics.html", {
         "request": request, "admin": admin, "active_nav": "metrics",
         "m": metrics, "error": error,

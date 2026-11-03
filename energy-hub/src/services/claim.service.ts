@@ -2,8 +2,9 @@ import { ethers } from 'ethers';
 import { writeClaimEvent, writeUnattestedResidual } from '../repositories/influx.repository';
 import { sendEnergyUpdate } from '../sockets';
 import { takePendingClaim, releaseStepClaim, setNetEnergy, getStalePendingClaimIds } from '../repositories/redis.repository';
-import { minAttestorContractHttp, minAttestorContractWritter, sendTx } from '../repositories/blockchain.repository';
+import { minAttestorContractHttp } from '../repositories/blockchain.repository';
 import { CLAIM_EXPIRY_MS } from '../config/timing';
+import { relayer } from '../repositories/relayer.repository';
 
 
 export type ClaimStatus = 'executed' | 'rejected' | 'expired' | 'failed';
@@ -49,7 +50,7 @@ export async function finalizeClaim(claimIdHex: string, status: ClaimStatus, rea
 }
 
 
-// Handles claims nobody finished (no votes, or events missed while the relayer was down)
+// Handles claims nobody finished (no votes, or events missed while the energyhub was down)
 // the expiry length is 10 minutes
 const SWEEP_EVERY_MS = Math.min(30_000, CLAIM_EXPIRY_MS);
 
@@ -74,10 +75,7 @@ export function startClaimSweeper() {
 						// If the execution fails (e.g., due to timing constraints), we mark it as expired
 						// This ensures that all claims are eventually resolved, even if they were not processed in time
 						try {
-							await sendTx(async () => {
-								const t = await minAttestorContractWritter.executeClaim(id);
-								await t.wait();
-							});
+							await relayer.executeClaim(id);
 							status = 'executed';
 						} catch {
 							status = 'expired'; reason = 'not executable within window';

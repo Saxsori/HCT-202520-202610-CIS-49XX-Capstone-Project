@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-End-to-end known-answer test: send known data to the relayer, then verify InfluxDB against a reference model.
+End-to-end known-answer test: send known data to the energyhub, then verify InfluxDB against a reference model.
 Usage:  python e2e.py				 setup + send + verify
 		python e2e.py --verify-only   re-verify the last run (reads last_run.json)
 		python e2e.py --skip-setup	skip wallet registration/approvals
@@ -106,7 +106,7 @@ def setup():
 		- The environment variables for the households' private keys and addresses are correctly set.
 		- The households' wallets have sufficient funds to cover the gas fees for the approval transactions.
 		- The households' wallets have sufficient payment token balance for the consumer household to avoid a zero balance situation.
-		- The setup function is called before sending any energy data to the relayer to ensure that the environment is properly configured and ready for the end-to-end test.
+		- The setup function is called before sending any energy data to the energyhub to ensure that the environment is properly configured and ready for the end-to-end test.
 	"""
 	w3 = Web3(Web3.HTTPProvider(CFG["chain"]["rpc_url"]))
 	if not w3.is_connected():
@@ -146,25 +146,25 @@ def setup():
 ################## SEND ##################
 def send():
 	"""
-		Send known energy data to the relayer for the end-to-end test.
+		Send known energy data to the energyhub for the end-to-end test.
 		This function performs the following tasks:
 		1. Calculates a base step based on the current time and a random offset to simulate
-		2. Iterates through the predefined number of steps (N) and sends energy data for both the consumer and prosumer households to the relayer.
-		3. For each step, it calculates the timestamp and sends a POST request to the relayer with the household ID, consumption, generation, and timestamp.
+		2. Iterates through the predefined number of steps (N) and sends energy data for both the consumer and prosumer households to the energyhub.
+		3. For each step, it calculates the timestamp and sends a POST request to the energyhub with the household ID, consumption, generation, and timestamp.
 		4. Prints the status of each step, including the household ID, consumption, generation, and timestamp.
-		5. Waits for a specified gap between sending each step to avoid overwhelming the relayer.
+		5. Waits for a specified gap between sending each step to avoid overwhelming the energyhub.
 		6. Saves the base step to a JSON file (last_run.json) for later verification.
 		Returns:
 		- dict: A dictionary containing the base step used for sending the energy data.
 	"""
-	base_step = int(time.time() // STEP) - N * random.randint(2, 300)
+	base_step = int(time.time() // STEP) - N * random.randint(1, 4)
 	json.dump({"base_step": base_step}, open("last_run.json", "w"))
 	print(f"[send] base step {base_step} ({base_step * STEP}s epoch), {N} steps")
 	for i in range(N):
 		ts = (base_step + i) * STEP * 1000
 		for h, c, g in ((CON, SC["consumer_consumption"][i], 0.0),
 						(PRO, SC["prosumer_consumption"][i], SC["prosumer_generation"][i])):
-			r = requests.post(CFG["relayer_url"], json={"householdId": h["id"], "consumption": c, "generation": g, "timestamp": ts}, timeout=10)
+			r = requests.post(CFG["energyhub_url"], json={"householdId": h["id"], "consumption": c, "generation": g, "timestamp": ts}, timeout=10)
 			print(f"[send] step {i} {h['id']}: consumption={c:.4f} kWh, generation={g:.4f} kWh, timestamp={ts} ({ts/1000:.0f}s epoch)")
 			if r.status_code >= 200:
 				print(f"[send] step {i} {h['id']}: HTTP {r.status_code} {r.text}")
@@ -321,7 +321,7 @@ close = lambda a, b: abs(a - b) <= TOL
 ################### WAIT ##################
 def wait_done(run):
 	"""
-		Wait for the relayer to process all energy data and ensure that the expected number of rows are present in InfluxDB for each household.
+		Wait for the energyhub to process all energy data and ensure that the expected number of rows are present in InfluxDB for each household.
 		This function checks the InfluxDB for the expected number of rows for each household's energy data and waits until all expected rows are present or a timeout occurs.
 		Parameters:
 		- run (dict): A dictionary containing the base step used for sending the energy data
@@ -346,7 +346,7 @@ def verify(run):
 	"""
 		Verify the energy data in InfluxDB against the expected model and calculate key performance indicators (KPIs).
 		This function performs the following tasks:
-		1. Waits for the relayer to process all energy data and ensures that the expected number of rows are present in InfluxDB for each household.
+		1. Waits for the energyhub to process all energy data and ensures that the expected number of rows are present in InfluxDB for each household.
 		2. Aggregates energy data, grid residuals, energy settlements, matches, and claim events from InfluxDB.
 		3. Compares the aggregated data against the expected model and checks for completeness, balance, and expected values for each household.
 		4. Calculates KPIs such as self-sufficiency ratio (SSR), curtailment reduction percentage, CO2 reduction percentage, and total traded energy.
@@ -453,7 +453,7 @@ if __name__ == "__main__":
 		2. Verify only (re-verify the last run): `python e2e.py --verify-only`
 		3. Skip setup (send + verify without setup): `python e2e.py --skip-setup`
 		The script uses command-line arguments to determine the mode of operation. 
-		It reads the configuration from `config.json` and interacts with the relayer, admin dashboard, and InfluxDB to perform the end-to-end test. 
+		It reads the configuration from `config.json` and interacts with the energyhub, admin dashboard, and InfluxDB to perform the end-to-end test. 
 		The results of the test are printed to the console, and the script exits with a status code indicating success or failure.
 	"""
 	ap = argparse.ArgumentParser()

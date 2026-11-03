@@ -25,7 +25,7 @@ def system_dashboard(request: Request, admin=Depends(require_admin)):
         d = DashboardService.get_dashboard()
     except Exception as e:
         logger.error(f"Dashboard: {e}")
-        error = "Could not load dashboard data from the relayer."
+        error = "Could not load dashboard data from the energyhub."
     try:
         m = MetricsService.get_metrics()
     except Exception:

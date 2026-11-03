@@ -2,6 +2,8 @@ x-hardhat-build: &hardhat-build
   context: ./block-chain
   dockerfile: dev.dockerfile
 
+
+
 services:
   hardhat:
     build:
@@ -10,8 +12,9 @@ services:
       - "8545:8545"
     networks:
       - dapp-network
-      - relayer-attestor-network
+      - energyhub-attestor-network
       - e2e-network
+      - energyhub-relayer-network
     environment:
       - NODE_ENV=${NODE_ENV}
     volumes:
@@ -41,7 +44,7 @@ services:
     volumes:
       - ./block-chain:/app
       - ./mobile-app/src/contracts:/app/outputs/mobile
-      - ./relayer/src/contracts:/app/outputs/relayer
+      - ./energy-hub/src/contracts:/app/outputs/energy-hub
       - ./attestors/src/contracts:/app/outputs/attestors
       - ./admin/contracts:/app/outputs/admin
       - ./e2e/p2p-et/contracts:/app/outputs/e2e
@@ -63,7 +66,7 @@ services:
     networks:
       - dapp-network
       - mobile-admin-network
-      - mobile-relayer-network
+      - mobile-energyhub-network
     depends_on:
       deploy:
         condition: service_completed_successfully
@@ -76,7 +79,7 @@ services:
       - CHOKIDAR_USEPOLLING=${CHOKIDAR_USEPOLLING}
       - VITE_API_BASE_URL=${VITE_API_BASE_URL}
       - VITE_RPC_URL=${VITE_RPC_URL}
-      - VITE_RELAYER_URL=${VITE_RELAYER_URL}
+      - VITE_ENERGYHUB_URL=${VITE_ENERGYHUB_URL}
       - VITE_ACCESS_TOKEN_KEY=${VITE_ACCESS_TOKEN_KEY}
       - VITE_REFRESH_TOKEN_KEY=${VITE_REFRESH_TOKEN_KEY}
       - VITE_RPC_HOST=${VITE_RPC_HOST}
@@ -107,20 +110,49 @@ services:
       - influxdb-data:/var/lib/influxdb2
       - influxdb-config:/etc/influxdb2
     restart: always
-  
+
   relayer:
     build:
       context: ./relayer
       dockerfile: dev.dockerfile
     ports:
+      - "4000:4000"
+    networks:
+      - energyhub-relayer-network
+    depends_on:
+      hardhat:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://relayer:4000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    environment:
+      - RELAYER_PORT=${RELAYER_PORT}
+      - RELAYER_API_TOKEN=${RELAYER_API_TOKEN}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
+      - RELAYER_PRIVATE_KEY=${WALLET_ADDRESS_R_PRIVATE_KEY}
+      - NODE_ENV=${NODE_ENV}
+    volumes:
+      - ./relayer:/app
+      - /app/node_modules
+    restart: always
+
+  energy-hub:
+    build:
+      context: ./energy-hub
+      dockerfile: dev.dockerfile
+    ports:
       - "3000:3000"
     networks:
       - influxdb-network
-      - relayer-simulator-network
+      - energyhub-simulator-network
       - redis-network
-      - mobile-relayer-network
-      - relayer-attestor-network
+      - mobile-energyhub-network
+      - energyhub-attestor-network
       - e2e-network
+      - energyhub-relayer-network
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
       interval: 10s
@@ -133,8 +165,14 @@ services:
       deploy:
         condition: service_completed_successfully
         restart: true
-      hardhat:
+      relayer:
         condition: service_healthy
+        restart: true
+      admin-dash:
+        condition: service_started
+        restart: true
+      redis:
+        condition: service_started
         restart: true
     environment:
       - ADMIN_API_URL=${ADMIN_API_URL}
@@ -145,16 +183,23 @@ services:
       - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN}
       - INFLUXDB_ORG=${INFLUXDB_ORG}
       - INFLUXDB_BUCKET=${INFLUXDB_BUCKET}
-      - DEPLOYER_PRIVATE_KEY=${DEPLOYER_PRIVATE_KEY}
       - REDIS_URL=${REDIS_URL}
-      - RELAYER_PORT=${RELAYER_PORT}
-      - WALLET_ADDRESS_R_PRIVATE_KEY=${WALLET_ADDRESS_R_PRIVATE_KEY}
+      - ENERGYHUB_PORT=${ENERGYHUB_PORT}
       - STEP_SECONDS=${STEP_SECONDS}
       - STEP_CLOSE_DELAY_SECONDS=${STEP_CLOSE_DELAY_SECONDS}
       - CLAIM_WAIT_SECONDS=${CLAIM_WAIT_SECONDS}
       - EXPORT_CAP_KWH=${EXPORT_CAP_KWH}
+      - ANALYSIS_WINDOW_DAYS=${ANALYSIS_WINDOW_DAYS}
+      - CO2_EMISSION_FACTOR=${CO2_EMISSION_FACTOR}
+      - CO2_FACTOR_SOURCE=${CO2_FACTOR_SOURCE}
+      - CO2_FACTOR_YEAR=${CO2_FACTOR_YEAR}
+      - TIMESTEP_MINUTES=${TIMESTEP_MINUTES}
+      - RELAYER_API_URL=${RELAYER_API_URL}
+      - RELAYER_API_TOKEN=${RELAYER_API_TOKEN}
+      - LOCAL_TIMEZONE=${LOCAL_TIMEZONE}
+      - EPOCH_INTERVAL_SECONDS=${EPOCH_INTERVAL_SECONDS}
     volumes:
-      - ./relayer:/app          
+      - ./energy-hub:/app          
       - /app/node_modules
     restart: always
 
@@ -163,14 +208,16 @@ services:
       context: ./attestors
       dockerfile: dev.dockerfile
     networks:
-      - relayer-attestor-network
+      - energyhub-attestor-network
       - redis-network
     depends_on:
-      relayer:
+      hardhat:
         condition: service_healthy
+      redis:
+        condition: service_started
     environment:
       - NODE_ENV=${NODE_ENV}
-      - RELAYER_URL_DOCKER=${RELAYER_URL_DOCKER}
+      - ENERGYHUB_URL_DOCKER=${ENERGYHUB_URL_DOCKER}
       - ADMIN_API_URL=${ADMIN_API_URL}
       - REDIS_URL=${REDIS_URL}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
@@ -187,14 +234,16 @@ services:
       context: ./attestors
       dockerfile: dev.dockerfile
     networks:
-      - relayer-attestor-network
+      - energyhub-attestor-network
       - redis-network
     depends_on:
-      relayer:
+      hardhat:
         condition: service_healthy
+      redis:
+        condition: service_started
     environment:
       - NODE_ENV=${NODE_ENV}
-      - RELAYER_URL_DOCKER=${RELAYER_URL_DOCKER}
+      - ENERGYHUB_URL_DOCKER=${ENERGYHUB_URL_DOCKER}
       - ADMIN_API_URL=${ADMIN_API_URL}
       - REDIS_URL=${REDIS_URL}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
@@ -219,20 +268,14 @@ services:
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
       - REFRESH_TOKEN_EXPIRE_DAYS=${REFRESH_TOKEN_EXPIRE_DAYS}
       - ENVIRONMENT=${ENVIRONMENT}
-      - RELAYER_URL_DOCKER=${RELAYER_URL_DOCKER}
+      - ENERGYHUB_URL_DOCKER=${ENERGYHUB_URL_DOCKER}
       - DEPLOYER_PRIVATE_KEY=${DEPLOYER_PRIVATE_KEY}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
       - WALLET_SIGNATURE_MESSAGE=${WALLET_SIGNATURE_MESSAGE}
       - VITE_URL=${VITE_URL}
       - IONIC_URL=${IONIC_URL}
       - WEB_SQLITE_URL=${WEB_SQLITE_URL}  
-      - RELAYER_URL=${RELAYER_URL}
-      - TIMEZONE=${TIMEZONE}
-      - ANALYSIS_WINDOW_DAYS=${ANALYSIS_WINDOW_DAYS}
-      - CO2_EMISSION_FACTOR=${CO2_EMISSION_FACTOR}
-      - CO2_FACTOR_SOURCE=${CO2_FACTOR_SOURCE}
-      - CO2_FACTOR_YEAR=${CO2_FACTOR_YEAR}
-      - TIMESTEP_MINUTES=${TIMESTEP_MINUTES}
+      - ENERGYHUB_URL=${ENERGYHUB_URL}
     depends_on:
       deploy:
         condition: service_completed_successfully
@@ -244,7 +287,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - mobile-admin-network
-      - relayer-attestor-network
+      - energyhub-attestor-network
       - e2e-network
     restart: always
 
@@ -302,6 +345,7 @@ services:
       - admin-dash
 
 
+
 networks:
   dapp-network:
     driver: bridge
@@ -309,21 +353,24 @@ networks:
     driver: bridge
     # this is only for testing 
     # internal: true
-  relayer-simulator-network:
+  energyhub-simulator-network:
     driver: bridge
     internal: true
-  relayer-attestor-network:
+  energyhub-attestor-network:
     driver: bridge
     internal: true
   redis-network:
     driver: bridge
     internal: true
-  mobile-relayer-network:
+  mobile-energyhub-network:
     driver: bridge
   mobile-admin-network:
     driver: bridge
   e2e-network:
     driver: bridge
+  energyhub-relayer-network:
+    driver: bridge
+    internal: true
 
 
 

@@ -8,7 +8,7 @@ class DeploymentApplication:
     def __init__(self):
         self.docker = DockerManager()
 
-    def deploy(self, household_id, household_type, relayer_url=None, interval=60):
+    def deploy(self, household_id, household_type, energyhub_url=None, interval=60):
         print(f"Deploying '{household_id}' ({household_type})...")
 
         self.docker.build_image()
@@ -16,16 +16,16 @@ class DeploymentApplication:
         self.docker.run_container(
             household_id,
             household_type,
-            relayer_url or DockerManager.DEFAULT_RELAYER,
+            energyhub_url or DockerManager.DEFAULT_ENERGYHUB,
             interval,
         )
 
 
 class DockerManager:
     IMAGE_NAME = "hct-202520-202610-cis-49xx-capstone-project_household-simulator:latest"
-    NETWORK_NAME = "hct-202520-202610-cis-49xx-capstone-project_relayer-simulator-network"
+    NETWORK_NAME = "hct-202520-202610-cis-49xx-capstone-project_energyhub-simulator-network"
     DOCKERFILE_PATH = "./simulator/dev.dockerfile"
-    DEFAULT_RELAYER = f"{settings.RELAYER_URL_DOCKER}/energy"
+    DEFAULT_ENERGYHUB = f"{settings.ENERGYHUB_URL_DOCKER}/energy"
 
     def _run(self, cmd, description):
         print(f">>> {description} ...")
@@ -67,7 +67,7 @@ class DockerManager:
             "Create Docker network",
         )
 
-    def run_container(self, household_id, household_type, relayer_url, interval):
+    def run_container(self, household_id, household_type, energyhub_url, interval):
         container_name = f"sim_household_{household_id}"
 
         subprocess.run(
@@ -91,7 +91,7 @@ class DockerManager:
             "-e",
             f"HOUSEHOLD_TYPE={household_type}",
             "-e",
-            f"RELAYER_URL_DOCKER={relayer_url}",
+            f"ENERGYHUB_URL_DOCKER={energyhub_url}",
             "-e",
             f"SEND_INTERVAL_SECONDS={interval}",
             self.IMAGE_NAME,
@@ -108,14 +108,14 @@ class DockerManager:
 def deploy_household_sim(
     household_id,
     household_type,
-    relayer_url=None,
+    energyhub_url=None,
     interval=60,
 ):
     app = DeploymentApplication()
     app.deploy(
         household_id=household_id,
         household_type=household_type,
-        relayer_url=relayer_url,
+        energyhub_url=energyhub_url,
         interval=interval,
     )
 

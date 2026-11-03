@@ -96,7 +96,7 @@ export async function top(col: 'from' | 'to', n = 5) {
 }
 
 
-// Settlements not confirmed yet (a growing number = relayer / chain problem)
+// Settlements not confirmed yet (a growing number = energyhub / chain problem)
 export async function pending() {
 	const rows = await run<{ _time: string }>(`
 		from(bucket: "${bucket}")

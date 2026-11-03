@@ -31,7 +31,7 @@ cmd_down() { compose down ; }
 
 cmd_e2e() {
   "$DOCKER" build -t "$IMAGE:latest" "$CONTEXT"
-  "$DOCKER" rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  "$DOCKER" rm -f "$CONTAINER" || true
   # shellcheck disable=SC2086
   "$DOCKER" run --rm $TTY --name "$CONTAINER" \
     --network "$NETWORK" --env-file "$ENV_FILE" \
@@ -40,12 +40,16 @@ cmd_e2e() {
 
 
 cmd_clean() {
-  local vols=""
-  [[ "${1:-}" == "-v" || "${1:-}" == "--volumes" ]] && vols="-v"
-  compose down --rmi local --remove-orphans $vols || true
-  "$DOCKER" stop "$CONTAINER" >/dev/null 2>&1 || true
-  "$DOCKER" rm   "$CONTAINER" >/dev/null 2>&1 || true
-  "$DOCKER" rmi  "$IMAGE:latest" >/dev/null 2>&1 || true
+  if [[ "${1:-}" == "-e" ]]; then
+    "$DOCKER" rm -f "$CONTAINER" || true
+    "$DOCKER" rmi -f "$IMAGE:latest" || true
+  elif [[ "${1:-}" == "-v" ]]; then
+    "$DOCKER" rm -f "$CONTAINER" || true
+    "$DOCKER" rmi -f "$IMAGE:latest" || true
+    compose down -v
+  else
+    compose down --rmi all
+  fi
 }
 
 
@@ -60,6 +64,7 @@ e2e               full test (setup + send + verify)
 skip-setup        send + verify only
 verify            re-verify the last run
 clean             remove dev + e2e containers and built images
+clean -c          remove e2e container and e2e image only
 clean -v          same, also wipe compose volumes (DB / Influx data)
 
 DOCKER='sudo docker' ./run.sh <cmd>   if not in the docker group

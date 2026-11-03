@@ -66,7 +66,7 @@ class DashboardPayload(_Camel):
 
 
 class HouseholdCounts(BaseModel):
-    """Comes from the admin DB, not the relayer (deactivation is an admin state)."""
+    """Comes from the admin DB, not the energyhub (deactivation is an admin state)."""
     total: int
     active: int
 

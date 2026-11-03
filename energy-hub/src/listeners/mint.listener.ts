@@ -1,8 +1,7 @@
 import { ethers } from 'ethers';
-import { minAttestorContractReader, relayerSigner, minAttestorContractWritter, tokenContractReader, sendTx } from '../repositories/blockchain.repository';
+import { minAttestorContractReader, tokenContractReader } from '../repositories/blockchain.repository';
 import { reverseResolveHouseholdId } from '../repositories/wallet.repository';
-import { finalizeClaim, ClaimStatus  } from '../services/claim.service';
-import { setNetEnergy } from '../repositories/redis.repository';
+import { finalizeClaim  } from '../services/claim.service';
 
 
 const toHex = (claimId: bigint) => ethers.toBeHex(claimId, 32);
@@ -36,24 +35,10 @@ export function startMintApproverListener(provider: ethers.Provider) {
 	const subscribe = () => {
 		minAttestorContractReader.on('ClaimApproved', async (claimId, householdAddress, amount) => {
 			try {
-				await sendTx(async () => {
-					const t = await minAttestorContractWritter.executeClaim(claimId);
-					await t.wait();
-					return t;
-				});
-				console.log(`[MintApproverListener] executed claim ${claimId} for household ${householdAddress} with amount ${amount}`);			
-			} catch (err: any) {
-				relayerSigner.reset();
-				console.error('[MintApproverListener] error processing ClaimApproved:', err.message);
-				try {
-					// don't mark failed if it actually got executed (e.g. someone else executed it first)
-					const onchain = await minAttestorContractReader.claims(claimId);
-					if (!onchain.executed) {
-						await finalizeClaim(toHex(claimId), 'failed', err.shortMessage ?? err.message);
-					}
-				} catch (e: any) {
-					logErr(e);
-				}
+				const household = await reverseResolveHouseholdId(householdAddress);
+				console.log(`[MintApproverListener] approved claim ${toHex(claimId)} for household ${household.household_id} amount ${ethers.formatUnits(amount, 18)}`);
+			} catch (error: any) {
+				console.error('[MintApproverListener] error processing ClaimApproved:', error.message);
 			}
 		});
 		minAttestorContractReader.on('ClaimApproval', async (claimId, attestor) => {
@@ -67,8 +52,8 @@ export function startMintApproverListener(provider: ethers.Provider) {
 
 	provider.on('error', (error) => {
 		console.error('[MintApproverListener] error on provider:', error.message);
-		relayerSigner.reset();
 		minAttestorContractReader.removeAllListeners('ClaimApproved');
+		minAttestorContractReader.removeAllListeners('ClaimApproval');
 		subscribe();
 	});
 

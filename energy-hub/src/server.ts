@@ -2,7 +2,7 @@ import { createServer } from 'http';
 import { initWebSocket } from './sockets';
 import { runMatchingEngine } from './services/matching.service';
 import { startMintExecutionListener,  startMintApproverListener, startTokenMintListener } from './listeners/mint.listener';
-import { relayerSigner, provider, eventProvider } from './repositories/blockchain.repository';
+import { energyhubSigner, provider, eventProvider } from './repositories/blockchain.repository';
 import { pingInflux } from './repositories/influx.repository';
 import { env } from './config/env';
 import { app } from './app';
@@ -38,9 +38,9 @@ async function waitForInflux() {
 
 
 // Hardhat's chain is in-memory: if it restarts, the block number drops back
-// and every event filter the relayer created becomes invalid. ethers only logs
+// and every event filter the energyhub created becomes invalid. ethers only logs
 // "results is not iterable" and keeps polling the dead filters, so we exit and
-// let Docker (restart: always) bring the relayer back with fresh filters.
+// let Docker (restart: always) bring the energyhub back with fresh filters.
 function startChainWatchdog() {
 	let lastSeenBlock = 0;
 
@@ -48,8 +48,8 @@ function startChainWatchdog() {
 		try {
 			const current = await provider.getBlockNumber();
 			if (current < lastSeenBlock) {
-				console.error('[Watchdog] chain was reset, exiting so Docker restarts the relayer');
-				relayerSigner.reset();
+				console.error('[Watchdog] chain was reset, exiting so Docker restarts the energyhub');
+				energyhubSigner.reset();
 				process.exit(1);
 			}
 			lastSeenBlock = current;
@@ -92,14 +92,14 @@ async function startServer() {
 
 	runMatchingEngine().catch(err => {
 		console.log('Fatal error in matching engine:', err);
-		relayerSigner.reset();
+		energyhubSigner.reset();
 		process.exit(1);
 	});
 }
 
 
 startServer().catch(err => {
-	relayerSigner.reset();
+	energyhubSigner.reset();
 	console.error('Fatal error starting server:', err);
 	process.exit(1);
 });

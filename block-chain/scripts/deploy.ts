@@ -29,10 +29,10 @@ async function deployToken() {
 
 async function deploySettlement(paymentTokenAddress: string, tokenAddress: string) {
 	console.log("🚀 Starting settlement deployment...");
-	const relayerAddress = process.env.WALLET_ADDRESS_R;
+	const energyhubAddress = process.env.WALLET_ADDRESS_R;
 
 	const EnergySettlement = await ethers.getContractFactory("EnergySettlement");
-	const energySettlement = await EnergySettlement.deploy(relayerAddress, paymentTokenAddress, tokenAddress);
+	const energySettlement = await EnergySettlement.deploy(energyhubAddress, paymentTokenAddress, tokenAddress);
 
 	await energySettlement.waitForDeployment();
 
@@ -113,10 +113,10 @@ async function main() {
 		return path.join(__dirname, "..", "..", "mobile-app", "src", "contracts");
 	})();
 
-	const relayerContractsDir = (() => {
-		const dockerPath = '/app/outputs/relayer';
+	const energyhubContractsDir = (() => {
+		const dockerPath = '/app/outputs/energy-hub';
 		if (fs.existsSync('/app/outputs')) return dockerPath;
-		return path.join(__dirname, "..", "..", "relayer", "src", "contracts");
+		return path.join(__dirname, "..", "..", "energy-hub", "src", "contracts");
 	})();
 
 	const attestorsContractsDir = (() => {
@@ -138,7 +138,7 @@ async function main() {
 	})();
 
 	// Create directories if they don't exist
-	[mobileContractsDir, relayerContractsDir, attestorsContractsDir, adminContractsDir, e2eContractsDir].forEach(dir => {
+	[mobileContractsDir, energyhubContractsDir, attestorsContractsDir, adminContractsDir, e2eContractsDir].forEach(dir => {
 		if (!fs.existsSync(dir)) {
 			fs.mkdirSync(dir, { recursive: true });
 			console.log(`[INFO] Created directory: ${dir}`);
@@ -199,37 +199,37 @@ async function main() {
 	console.log(`[SUCCESS] Contract artifacts saved to mobile app: ${mobileContractsDir}`);
 
 
-	// --- Save to Relayer ---
+	// --- Save to EnergyHub ---
 	// Save address
 	fs.writeFileSync(
-		path.join(relayerContractsDir, "contract-address.json"),
+		path.join(energyhubContractsDir, "contract-address.json"),
 		JSON.stringify(contractAddressData, null, 2)
 	);
 
 	// Save ABI for EnergyMintAttestor
 	fs.writeFileSync(
-		path.join(relayerContractsDir, "EnergyMintAttestor.json"),
+		path.join(energyhubContractsDir, "EnergyMintAttestor.json"),
 		JSON.stringify(mintAttestorArtifactData, null, 2)
 	);
 
 	// Save ABI for EnergyToken
 	fs.writeFileSync(
-		path.join(relayerContractsDir, "EnergyToken.json"),
+		path.join(energyhubContractsDir, "EnergyToken.json"),
 		JSON.stringify(tokenArtifactData, null, 2)
 	);
 
 	// Save ABI for EnergySettlement
 	fs.writeFileSync(
-		path.join(relayerContractsDir, "EnergySettlement.json"),
+		path.join(energyhubContractsDir, "EnergySettlement.json"),
 		JSON.stringify(settlementArtifactData, null, 2)
 	);
 
 	// Save ABI for PaymentToken
 	fs.writeFileSync(
-		path.join(relayerContractsDir, "PaymentToken.json"),
+		path.join(energyhubContractsDir, "PaymentToken.json"),
 		JSON.stringify(paymentTokenArtifactData, null, 2)
 	);
-	console.log(`[SUCCESS] Contract artifacts saved to relayer: ${relayerContractsDir}`);
+	console.log(`[SUCCESS] Contract artifacts saved to energyhub: ${energyhubContractsDir}`);
 
 
 	// --- Save to Attestors ---

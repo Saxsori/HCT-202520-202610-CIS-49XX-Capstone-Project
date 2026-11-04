@@ -48,6 +48,7 @@ services:
       - ./attestors/src/contracts:/app/outputs/attestors
       - ./admin/contracts:/app/outputs/admin
       - ./e2e/p2p-et/contracts:/app/outputs/e2e
+      - ./relayer/src/contracts:/app/outputs/relayer
       - /app/node_modules
     command: >
       sh -c "
@@ -197,7 +198,6 @@ services:
       - RELAYER_API_URL=${RELAYER_API_URL}
       - RELAYER_API_TOKEN=${RELAYER_API_TOKEN}
       - LOCAL_TIMEZONE=${LOCAL_TIMEZONE}
-      - EPOCH_INTERVAL_SECONDS=${EPOCH_INTERVAL_SECONDS}
     volumes:
       - ./energy-hub:/app          
       - /app/node_modules

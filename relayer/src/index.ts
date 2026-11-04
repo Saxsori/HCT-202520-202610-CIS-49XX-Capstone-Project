@@ -1,6 +1,6 @@
 import express from 'express';
 import { ethers } from 'ethers';
-import { attestor, settlement, tokenIface, settlementAddress, sendTx } from './chain';
+import { mintAttestationWritter, settlementWritter, tokenInterface, settlementAddress, sendTx } from './chain';
 import { encodeTransfers } from './commitment';
 
 
@@ -29,9 +29,10 @@ app.post('/claims/submit', async (req, res) => {
 	try {
 		const { claimId, household, amountKwh } = req.body;
 		const amount = ethers.parseUnits(String(amountKwh), 18);
-		const data = tokenIface.encodeFunctionData('mint', [household, amount]);
+		// This encodes the mint function call for the token contract
+		const data = tokenInterface.encodeFunctionData('mint', [household, amount]);
 		const receipt = await sendTx(async () => {
-			const t = await attestor.submitClaim(claimId, household, amount, data);
+			const t = await mintAttestationWritter.submitClaim(claimId, household, amount, data);
 			return await t.wait();
 		});
 		console.log(`[Relayer] submitted claim ${claimId} for ${household} of ${amountKwh} kWh, tx ${receipt?.hash}`);
@@ -48,7 +49,7 @@ app.post('/claims/execute', async (req, res) => {
 	console.log(`[Relayer] executing claim ${req.body.claimId}`);
 	try {
 		const receipt = await sendTx(async () => {
-			const t = await attestor.executeClaim(req.body.claimId);
+			const t = await mintAttestationWritter.executeClaim(req.body.claimId);
 			return await t.wait();
 		});
 		console.log(`[Relayer] executed claim ${req.body.claimId}, tx ${receipt?.hash}`);
@@ -69,7 +70,7 @@ app.post('/settle', async (req, res) => {
 		}));
 		const batchHash = ethers.keccak256(encodeTransfers(transfers));
 		const receipt = await sendTx(async () => {
-			const t = await settlement.settleBatch(transfers, batchHash);
+			const t = await settlementWritter.settleBatch(transfers, batchHash);
 			return await t.wait();
 		});
 		if (!receipt) throw new Error('no receipt');
@@ -80,12 +81,14 @@ app.post('/settle', async (req, res) => {
 			if (log.address.toLowerCase() !== settlementAddress.toLowerCase()) continue;
 			let parsed;
 			try { 
-				parsed = settlement.interface.parseLog(log); 
+				parsed = settlementWritter.interface.parseLog(log); 
 			} catch { continue; }
 			if (parsed?.name === 'MatchSettled') outcomes.push(true);
 			else if (parsed?.name === 'MatchFailed') outcomes.push(false);
 		}
 		console.log(`[Relayer] settled batch of ${req.body.transfers.length} transfers, tx ${receipt.hash}, outcomes: ${outcomes}`);
+		console.log('[relayer] logs =', receipt.logs.map(l => ({ addr: l.address, topic: l.topics[0] })));
+		console.log('[relayer] expected =', settlementWritter.interface.getEvent('MatchSettled')!.topicHash, settlementWritter.interface.getEvent('MatchFailed')!.topicHash);
 		res.json({ ok: true, txHash: receipt.hash, outcomes });
 	} catch (e: any) {
 		res.status(500).json({ ok: false, error: e.shortMessage ?? e.message });

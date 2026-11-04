@@ -10,9 +10,9 @@ import deployment from './contracts/contract-address.json';
 const provider = new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL!);
 const signer = new ethers.NonceManager(new ethers.Wallet(process.env.RELAYER_PRIVATE_KEY!, provider));
 
-export const attestor = new ethers.Contract(deployment.EnergyMintAttestor, EnergyMintAttestorAbi.abi, signer);
-export const settlement = new ethers.Contract(deployment.EnergySettlement, EnergySettlementAbi.abi, signer);
-export const tokenIface = new ethers.Interface(EnergyTokenAbi.abi);
+export const mintAttestationWritter = new ethers.Contract(deployment.EnergyMintAttestor, EnergyMintAttestorAbi.abi, signer);
+export const settlementWritter = new ethers.Contract(deployment.EnergySettlement, EnergySettlementAbi.abi, signer);
+export const tokenInterface = new ethers.Interface(EnergyTokenAbi.abi);
 export const settlementAddress = deployment.EnergySettlement;
 
 

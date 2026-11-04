@@ -55,7 +55,7 @@ cmd_clean() {
 
 cmd_help() {
 	cat <<'EOF'
-Usage: ./run.sh <command>
+Usage: ./run <command>
 
 dev               start the dev stack (foreground)
 dev -d            start the dev stack (background)

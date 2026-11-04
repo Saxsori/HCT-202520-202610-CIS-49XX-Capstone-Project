@@ -12,7 +12,7 @@ const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
 
 export async function runMatchingEngine() {
-	console.log(`[Engine] step=${STEP_MS}ms closeDelay=${CLOSE_DELAY_MS}ms claimWait=${CLAIM_WAIT_MS}ms exportCap=${EXPORT_CAP_KWH}kWh p2p=${P2P_ENABLED}`);
+	console.log(`[EnergyHub][Engine] step=${STEP_MS}ms closeDelay=${CLOSE_DELAY_MS}ms claimWait=${CLAIM_WAIT_MS}ms exportCap=${EXPORT_CAP_KWH}kWh p2p=${P2P_ENABLED}`);
 
 	while (true) {
 		try {
@@ -150,5 +150,5 @@ async function processStep(stepTs: number, nodes: { value: string; score: number
 	for (const id of neutral) writeResidual(id, { import: 0, export: 0, curtail: 0 }, stepDate);
 
 	await flushInflux();
-	console.log(`[Engine] step=${stepDate.toISOString()} households=${nodes.length} surplus=${surplus.length} deficit=${deficit.length} matches=${matches.length} settled=${results.filter(r => r.settled).length}`);
+	console.log(`[EnergyHub][Engine] step=${stepDate.toISOString()} households=${nodes.length} surplus=${surplus.length} deficit=${deficit.length} matches=${matches.length} settled=${results.filter(r => r.settled).length}`);
 }

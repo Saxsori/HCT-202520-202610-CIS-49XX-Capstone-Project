@@ -23,10 +23,10 @@ async function waitForInflux() {
 	for (let i = 0; i < maxRetries; i++) {
 		try {
 			await pingInflux();
-			console.log('✅ Successfully connected to InfluxDB');
+			console.log('[EnergyHub]✅ Successfully connected to InfluxDB');
 			return;
 		} catch {
-			console.log(`Waiting for InfluxDB... (${i + 1}/${maxRetries})`);
+			console.log(`[EnergyHub] Waiting for InfluxDB... (${i + 1}/${maxRetries})`);
 			if (i === maxRetries - 1) {
 				console.error('Error: InfluxDB not ready - starting server anyway.');
 				return;
@@ -68,18 +68,18 @@ async function startServer() {
 	initWebSocket(httpServer);
 
 	httpServer.listen(env.port, () => {
-		console.log(`🚀 Server + WebSocket running on port ${env.port}`);
-		console.log('http://localhost:' + env.port);
-		console.log('http://localhost:' + env.port + '/health');
-		console.log('http://localhost:' + env.port + '/influxdb/status');
-		console.log('Available endpoints:');
-		console.log(`   POST /energy/:householdId           - store energy data`);
-		console.log(`   GET  /energy/:householdId?from=-1h  - retrieve data`);
+		console.log(`[EnergyHub]🚀 Server + WebSocket running on port ${env.port}`);
+		console.log('[EnergyHub]http://localhost:' + env.port);
+		console.log('[EnergyHub]http://localhost:' + env.port + '/health');
+		console.log('[EnergyHub]http://localhost:' + env.port + '/influxdb/status');
+		console.log('[EnergyHub]Available endpoints:');
+		console.log(`[EnergyHub]   POST /energy/:householdId           - store energy data`);
+		console.log(`[EnergyHub]   GET  /energy/:householdId?from=-1h  - retrieve data`);
 	
 		// curl examples for testing the endpoints
-		console.log('\nExample curl commands:');
-		console.log(`   curl -X POST http://localhost:${env.port}/energy -H "Content-Type: application/json" -d '{"householdId": "test", "consumption": 5.5, "generation": 2.3, "timestamp": "2025-05-02T14:30:00Z"}'`);
-		console.log(`   curl http://localhost:${env.port}/energy/test?from=-1h`);
+		console.log('[EnergyHub]\nExample curl commands:');
+		console.log(`[EnergyHub]   curl -X POST http://localhost:${env.port}/energy -H "Content-Type: application/json" -d '{"householdId": "test", "consumption": 5.5, "generation": 2.3, "timestamp": "2025-05-02T14:30:00Z"}'`);
+		console.log(`[EnergyHub]   curl http://localhost:${env.port}/energy/test?from=-1h`);
 	});
 
 	// start listeners and services
@@ -91,7 +91,7 @@ async function startServer() {
 	startClaimSweeper();
 
 	runMatchingEngine().catch(err => {
-		console.log('Fatal error in matching engine:', err);
+		console.log('[EnergyHub]Fatal error in matching engine:', err);
 		energyhubSigner.reset();
 		process.exit(1);
 	});

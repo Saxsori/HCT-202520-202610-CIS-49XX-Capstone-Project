@@ -27,7 +27,7 @@ export function startMintExecutionListener(provider: ethers.Provider) {
 	});
 
 	subscribe();
-    console.log('[MintExecutionListener] listening for ClaimExecution - ClaimRejected events...');
+    console.log('[EnergyHub][MintExecutionListener] listening for ClaimExecution - ClaimRejected events...');
 }
 
 
@@ -36,14 +36,14 @@ export function startMintApproverListener(provider: ethers.Provider) {
 		minAttestorContractReader.on('ClaimApproved', async (claimId, householdAddress, amount) => {
 			try {
 				const household = await reverseResolveHouseholdId(householdAddress);
-				console.log(`[MintApproverListener] approved claim ${toHex(claimId)} for household ${household.household_id} amount ${ethers.formatUnits(amount, 18)}`);
+				console.log(`[EnergyHub][MintApproverListener] approved claim ${toHex(claimId)} for household ${household.household_id} amount ${ethers.formatUnits(amount, 18)}`);
 			} catch (error: any) {
 				console.error('[MintApproverListener] error processing ClaimApproved:', error.message);
 			}
 		});
 		minAttestorContractReader.on('ClaimApproval', async (claimId, attestor) => {
 			try {
-				console.log(`[MintApproverListener] approved claim ${claimId} by attestor ${attestor}`);
+				console.log(`[EnergyHub][MintApproverListener] approved claim ${claimId} by attestor ${attestor}`);
 			} catch (error: any) {
 				console.error('[MintApproverListener] error processing ClaimApproval:', error.message);
 			}
@@ -58,7 +58,7 @@ export function startMintApproverListener(provider: ethers.Provider) {
 	});
 
 	subscribe();
-	console.log('[MintApproverListener] listening for ClaimApproved events...');
+	console.log('[EnergyHub][MintApproverListener] listening for ClaimApproved events...');
 }
 
 
@@ -68,7 +68,7 @@ export function startTokenMintListener(provider: ethers.Provider) {
 		tokenContractReader.on('Minted', async (to, amount) => {
 			try {
 				const household = await reverseResolveHouseholdId(to);
-				console.log(`[TokenMintListener] minted ${ethers.formatUnits(amount, 18)} to ${household.household_id}`);
+				console.log(`[EnergyHub][TokenMintListener] minted ${ethers.formatUnits(amount, 18)} to ${household.household_id}`);
 			} catch (err: any) {
 				console.error('[TokenMintListener] error processing Transfer event:', err.message);
 			}
@@ -82,6 +82,6 @@ export function startTokenMintListener(provider: ethers.Provider) {
 	});
 
 	subscribe();
-	console.log('[TokenMintListener] listening for Minted events...');
+	console.log('[EnergyHub][TokenMintListener] listening for Minted events...');
 }
 

@@ -15,9 +15,9 @@ export function initWebSocket(httpServer: HttpServer) {
 
 	io.on('connection', socket => {
 		const householdId = socket.data.householdId;
-		console.log(`Household ${householdId} connected (${socket.id})`);
+		console.log(`[EnergyHub]Household ${householdId} connected (${socket.id})`);
 		socket.join(householdId);
-		socket.on('disconnect', () => console.log(`Household ${householdId} disconnected`));
+		socket.on('disconnect', () => console.log(`[EnergyHub]Household ${householdId} disconnected`));
 	});
 
 	return io;

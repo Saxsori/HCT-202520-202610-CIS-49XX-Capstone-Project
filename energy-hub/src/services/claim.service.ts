@@ -5,6 +5,7 @@ import { takePendingClaim, releaseStepClaim, setNetEnergy, getStalePendingClaimI
 import { minAttestorContractHttp } from '../repositories/blockchain.repository';
 import { CLAIM_EXPIRY_MS } from '../config/timing';
 import { relayer } from '../repositories/relayer.repository';
+import { revertReason } from '../utils/revert.decoder';
 
 
 export type ClaimStatus = 'executed' | 'rejected' | 'expired' | 'failed';
@@ -41,7 +42,7 @@ export async function finalizeClaim(claimIdHex: string, status: ClaimStatus, rea
 			status,
 			...(status === 'executed' && { generation }),
 		});
-		console.log(`[Claim] ${status} claim=${claimIdHex} household=${pending.householdId} step=${stepDate.toISOString()}`);
+		console.log(`[EnergyHub][Claim] ${status} claim=${claimIdHex} household=${pending.householdId} step=${stepDate.toISOString()}`);
 	} finally {
 		// release AFTER the work, so the engine never reads the step before the net value is in Redis
 		// This ensures that the matching engine does not process the step before the net energy value is updated in Redis, which could lead to incorrect matching results
@@ -77,18 +78,18 @@ export function startClaimSweeper() {
 						try {
 							await relayer.executeClaim(id);
 							status = 'executed';
-						} catch {
-							status = 'expired'; reason = 'not executable within window';
-							console.log('[Sweeper] on-chain state of expired claim', id, onchain);
+						} catch (err: any) {
+							status = 'expired'; reason = `not executable within window: ${revertReason(err)}`;
+							console.log('[EnergyHub][Sweeper] on-chain state of expired claim', id, onchain, 'cause:', reason);
 						}
 					}
 					await finalizeClaim(id, status, reason);
 				} catch (error) {
-					console.error('[Sweeper] Error finalizing claim', id, error);
+					console.error('[EnergyHub][Sweeper] Error finalizing claim', id, error);
 				}
 			}
 		} catch (err: any) {
-			console.error('[Sweeper]', err.message);
+			console.error('[EnergyHub][Sweeper]', err.message);
 		}
 	}, SWEEP_EVERY_MS);
 }

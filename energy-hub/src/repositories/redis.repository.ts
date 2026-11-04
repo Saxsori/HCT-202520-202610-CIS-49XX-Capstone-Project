@@ -7,7 +7,7 @@ export const redisClient = createClient({
 });
 
 redisClient.on('error', err => console.error('Redis error:', err));
-redisClient.on('connect', () => console.log('✅ Redis connected'));
+redisClient.on('connect', () => console.log('[EnergyHub]✅ Redis connected'));
 
 export const connectRedis = () => redisClient.connect();
 

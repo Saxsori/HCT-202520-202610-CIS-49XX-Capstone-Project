@@ -9,6 +9,7 @@ import { sendEnergyUpdate } from '../sockets';
 import { finalizeClaim } from './claim.service';
 import { STEP_SECONDS, CLAIM_EXPIRY_MS, toStepTs } from '../config/timing';
 import { relayer } from '../repositories/relayer.repository';
+import { revertReason } from '../utils/revert.decoder';
 
 const POLL_MS = 1500;
 
@@ -72,7 +73,7 @@ async function submitProductionClaim(update: EnergyUpdate, stepTs: number) {
 
 	try {
 		const walletUser = await resolveHouseholdIdToAddress(householdId);
-		console.log('Resolved address:', walletUser.wallet_address);
+		console.log('[EnergyHub]Resolved address:', walletUser.wallet_address);
 		if (!walletUser) throw new Error(`No wallet user found for householdId=${householdId}`);
 
 		await relayer.submitClaim(claimId, walletUser.wallet_address, generation);
@@ -96,6 +97,8 @@ export const getHouseholdHistory = (householdId: string, from: string) => queryH
 async function executeWhenApproved(claimId: string) {
 	const threshold = await minAttestorContractHttp.threshold();
 	const deadline = Date.now() + CLAIM_EXPIRY_MS - 10_000;   // leave the rest to the sweeper
+	let lastError: string | undefined;
+
 	while (Date.now() < deadline) {
 		const c = await minAttestorContractHttp.claims(claimId);
 		if (c.executed) return finalizeClaim(claimId, 'executed');
@@ -103,13 +106,15 @@ async function executeWhenApproved(claimId: string) {
 		if (c.approvalCount >= threshold) {
 			try {
 				await relayer.executeClaim(claimId);
-			} catch {
+			} catch (err: any) {
+				lastError = revertReason(err);
 				// if the execution fails, we will try again until the deadline, or the sweeper will resolve it
-				console.warn(`[EnergyHub] executeClaim failed for ${claimId}, will retry until deadline or sweeper resolves it`);
+				console.warn(`[EnergyHub] executeClaim failed for ${claimId}: ${lastError}, will retry until deadline or sweeper resolves it`);
 			}
 			continue;
 		}
 		await new Promise(r => setTimeout(r, POLL_MS));
 	}
 	// otherwise the sweeper resolves it
+	if (lastError) console.warn(`[EnergyHub] ${claimId} unresolved at deadline, last error: ${lastError}`);
 }

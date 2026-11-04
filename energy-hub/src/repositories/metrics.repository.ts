@@ -3,9 +3,9 @@ import { env } from '../config/env';
 
 
 const bucket = env.influxDbBucket;
-const CO2_EMISSION_FACTOR = 0.5; // kg CO₂ per kWh consumed, this is a placeholder value and should be replaced with the actual emission factor based on the energy mix of the grid
+const CO2_EMISSION_FACTOR = env.co2EmissionFactor; // kg CO₂ per kWh consumed, this is a placeholder value and should be replaced with the actual emission factor based on the energy mix of the grid
 // range is all days
-const rangeStart = `-7d`;
+const rangeStart = `-${env.analysisWindowDays}d`;
 
 type selfConsumptionResult = {
 	householdId: string;
@@ -32,15 +32,6 @@ type totalConsumptionAndGenerationResult = {
 	generation: number;
 };
 
-type co2PerHouseholdResult = {
-	householdId: string;
-	co2PerHousehold: number;
-};
-
-type renewableFractionOfLoadResult = {
-	householdId: string;
-	renewableFractionOfLoad: number;
-};
 
 
 // Claim 1 — "Enable entities to be independent producers of their energy"

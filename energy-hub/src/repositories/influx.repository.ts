@@ -53,7 +53,7 @@ export async function writeConsumption(householdId: string, consumption: number,
 		.timestamp(ts);
 
 	if (generation !== undefined) point.floatField('generation', generation);
-	console.log('Writing consumption point:', point.toLineProtocol());
+	console.log('[EnergyHub] Writing consumption point:', point.toLineProtocol());
 
 	writeApi.writePoint(point);
 	await writeApi.flush();
@@ -70,7 +70,7 @@ export function writeMatch(from: string, to: string, amountKwh: number, status: 
 		.timestamp(ts);
 
 	if (reason) p.stringField('reason', reason);
-	console.log('Writing match point:', p.toLineProtocol());
+	console.log('[EnergyHub] Writing match point:', p.toLineProtocol());
 
 	writeApi.writePoint(p);
 }
@@ -92,7 +92,7 @@ export async function writeClaimEvent(
 		.timestamp(ts);
 
 	if (reason) p.stringField('reason', reason);
-	console.log('Writing claim event point:', p.toLineProtocol());
+	console.log('[EnergyHub] Writing claim event point:', p.toLineProtocol());
 
 	writeApi.writePoint(p);
 	await writeApi.flush();
@@ -103,7 +103,7 @@ export async function writeClaimEvent(
 export function writeEnergySettlement(
 	s: { from: string; to: string; amountKwh: number; unitPrice: number; payment: number; ts: Date; txHash: string }
 ) {
-	console.log('Writing energy settlement point:', s);
+	console.log('[EnergyHub] Writing energy settlement point:', s);
 	writeApi.writePoint(new Point('energy_settlements')
 		.tag('from', s.from).tag('to', s.to)
 		.floatField('amount', s.amountKwh)
@@ -154,7 +154,7 @@ export function writeResidual(
 	r: { import: number; export: number; curtail: number },
 	ts: Date = new Date()
 ) {
-	console.log(`Writing residual point: ${householdId} - ${ts.toISOString()} - ${JSON.stringify(r)}`);
+	console.log(`[EnergyHub] Writing residual point: ${householdId} - ${ts.toISOString()} - ${JSON.stringify(r)}`);
 	writeApi.writePoint(new Point('grid_residual')
 		.tag('householdId', householdId)
 		.floatField('import', r.import)
@@ -177,7 +177,7 @@ export async function writeUnattestedResidual(householdId: string, generation: n
 		writeResidual(householdId, { import: -net, export: 0, curtail: 0 }, ts);
 	}
 
-	console.log('Writing unattested residual point:', { householdId, generation, consumption, ts });
+	console.log('[EnergyHub] Writing unattested residual point:', { householdId, generation, consumption, ts });
 	await writeApi.flush();
 }
 

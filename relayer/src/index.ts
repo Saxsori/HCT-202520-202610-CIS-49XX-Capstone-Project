@@ -1,6 +1,6 @@
 import express from 'express';
 import { ethers } from 'ethers';
-import { mintAttestationWritter, settlementWritter, tokenInterface, settlementAddress, sendTx } from './chain';
+import { mintAttestationWritter, settlementWritter, tokenInterface, settlementAddress, sendTx, revertReason, provider } from './chain';
 import { encodeTransfers } from './commitment';
 
 
@@ -18,7 +18,15 @@ app.use((req, res, next) => {
 });
 
 
-app.get('/health', (_req, res) => res.json({ ok: true }));
+app.get('/health', async (_req, res) => {
+	try {
+		await Promise.race([
+			provider.getBlockNumber(),
+			new Promise((_, rej) => setTimeout(() => rej(new Error('rpc timeout')), 2000)),
+		]);
+		res.json({ ok: true });
+	} catch { res.status(503).json({ ok: false }); }
+});
 
 
 // Submit a claim to the attestor contract. 
@@ -31,14 +39,11 @@ app.post('/claims/submit', async (req, res) => {
 		const amount = ethers.parseUnits(String(amountKwh), 18);
 		// This encodes the mint function call for the token contract
 		const data = tokenInterface.encodeFunctionData('mint', [household, amount]);
-		const receipt = await sendTx(async () => {
-			const t = await mintAttestationWritter.submitClaim(claimId, household, amount, data);
-			return await t.wait();
-		});
+		const receipt = await sendTx(() => mintAttestationWritter.submitClaim(claimId, household, amount, data));
 		console.log(`[Relayer] submitted claim ${claimId} for ${household} of ${amountKwh} kWh, tx ${receipt?.hash}`);
 		res.json({ ok: true, txHash: receipt?.hash });
 	} catch (e: any) {
-		res.status(500).json({ ok: false, error: e.shortMessage ?? e.message });
+		res.status(500).json({ ok: false, error: revertReason(e) });
 	}
 });
 
@@ -48,14 +53,11 @@ app.post('/claims/submit', async (req, res) => {
 app.post('/claims/execute', async (req, res) => {
 	console.log(`[Relayer] executing claim ${req.body.claimId}`);
 	try {
-		const receipt = await sendTx(async () => {
-			const t = await mintAttestationWritter.executeClaim(req.body.claimId);
-			return await t.wait();
-		});
+		const receipt = await sendTx(() => mintAttestationWritter.executeClaim(req.body.claimId));
 		console.log(`[Relayer] executed claim ${req.body.claimId}, tx ${receipt?.hash}`);
 		res.json({ ok: true, txHash: receipt?.hash });
 	} catch (e: any) {
-		res.status(500).json({ ok: false, error: e.shortMessage ?? e.message });
+		res.status(500).json({ ok: false, error: revertReason(e) });
 	}
 });
 
@@ -69,10 +71,7 @@ app.post('/settle', async (req, res) => {
 			from: t.from, to: t.to, amount: BigInt(t.amount), price: BigInt(t.price),
 		}));
 		const batchHash = ethers.keccak256(encodeTransfers(transfers));
-		const receipt = await sendTx(async () => {
-			const t = await settlementWritter.settleBatch(transfers, batchHash);
-			return await t.wait();
-		});
+		const receipt = await sendTx(() => settlementWritter.settleBatch(transfers, batchHash));
 		if (!receipt) throw new Error('no receipt');
 
 		// one MatchSettled or MatchFailed per transfer, in order
@@ -87,11 +86,11 @@ app.post('/settle', async (req, res) => {
 			else if (parsed?.name === 'MatchFailed') outcomes.push(false);
 		}
 		console.log(`[Relayer] settled batch of ${req.body.transfers.length} transfers, tx ${receipt.hash}, outcomes: ${outcomes}`);
-		console.log('[relayer] logs =', receipt.logs.map(l => ({ addr: l.address, topic: l.topics[0] })));
-		console.log('[relayer] expected =', settlementWritter.interface.getEvent('MatchSettled')!.topicHash, settlementWritter.interface.getEvent('MatchFailed')!.topicHash);
+		// console.log(`[Relayer] logs =`, receipt.logs.map(l => ({ addr: l.address, topic: l.topics[0] })));
+		// console.log(`[Relayer] expected =`, settlementWritter.interface.getEvent('MatchSettled')!.topicHash, settlementWritter.interface.getEvent('MatchFailed')!.topicHash);
 		res.json({ ok: true, txHash: receipt.hash, outcomes });
 	} catch (e: any) {
-		res.status(500).json({ ok: false, error: e.shortMessage ?? e.message });
+		res.status(500).json({ ok: false, error: revertReason(e) });
 	}
 });
 

@@ -123,6 +123,8 @@ services:
     depends_on:
       hardhat:
         condition: service_healthy
+      deploy:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-f", "http://relayer:4000/health"]
       interval: 10s
@@ -213,6 +215,8 @@ services:
     depends_on:
       hardhat:
         condition: service_healthy
+      deploy:
+        condition: service_completed_successfully
       redis:
         condition: service_started
     environment:
@@ -239,6 +243,8 @@ services:
     depends_on:
       hardhat:
         condition: service_healthy
+      deploy:
+        condition: service_completed_successfully
       redis:
         condition: service_started
     environment:

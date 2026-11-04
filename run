@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+
+DOCKER="${DOCKER:-docker}"
+COMPOSE_FILE="${COMPOSE_FILE:-./docker-compose.dev.yml}"
+IMAGE="${IMAGE:-e2e-test}"
+CONTAINER="${CONTAINER:-e2e-test}"
+NETWORK="${NETWORK:-hct-202520-202610-cis-49xx-capstone-project_e2e-network}"
+ENV_FILE="${ENV_FILE:-./.env}"
+CONTEXT="${CONTEXT:-./e2e/p2p-et}"
+# Check if stdout is a terminal to determine if we should use -t for docker run
+[[ -t 1 ]] && TTY="-it" || TTY="-i"
+
+
+compose() { "$DOCKER" compose -f "$COMPOSE_FILE" "$@"; }
+
+
+cmd_dev() {
+  local detach=""
+  [[ "${1:-}" == "-d" || "${1:-}" == "--detach" ]] && detach="-d"
+  compose up --build $detach
+}
+
+
+cmd_down() { compose down ; }
+
+
+
+cmd_e2e() {
+  "$DOCKER" build -t "$IMAGE:latest" "$CONTEXT"
+  "$DOCKER" rm -f "$CONTAINER" || true
+  # shellcheck disable=SC2086
+  "$DOCKER" run --rm $TTY --name "$CONTAINER" \
+    --network "$NETWORK" --env-file "$ENV_FILE" \
+    "$IMAGE:latest" "$@"
+}
+
+
+cmd_clean() {
+  if [[ "${1:-}" == "-e" ]]; then
+    "$DOCKER" rm -f "$CONTAINER" || true
+    "$DOCKER" rmi -f "$IMAGE:latest" || true
+  elif [[ "${1:-}" == "-v" ]]; then
+    "$DOCKER" rm -f "$CONTAINER" || true
+    "$DOCKER" rmi -f "$IMAGE:latest" || true
+    compose down -v
+  else
+    compose down --rmi all
+  fi
+}
+
+
+cmd_help() {
+	cat <<'EOF'
+Usage: ./run <command>
+
+dev               start the dev stack (foreground)
+dev -d            start the dev stack (background)
+down              stop the dev stack
+e2e               full test (setup + send + verify)
+skip-setup        send + verify only
+verify            re-verify the last run
+clean             remove dev + e2e containers and built images
+clean -c          remove e2e container and e2e image only
+clean -v          same, also wipe compose volumes (DB / Influx data)
+
+DOCKER='sudo docker' ./run.sh <cmd>   if not in the docker group
+EOF
+}
+
+case "${1:-help}" in
+	dev)         shift; cmd_dev "$@" ;;
+	down)        cmd_down ;;
+	e2e)         shift; cmd_e2e "$@" ;;
+	skip-setup)  cmd_e2e python e2e.py --skip-setup ;;
+	verify)      cmd_e2e python e2e.py --verify-only ;;
+	clean)       shift; cmd_clean "$@" ;;
+	*)           cmd_help ;;
+esac

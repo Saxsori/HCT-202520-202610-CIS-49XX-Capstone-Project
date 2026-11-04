@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from services.admin_service import create_admin_if_missing
 from data.database import engine
 import data.models as models
-from routers import home, households, wallet, users, dashboard, auth
+from routers import home, households, wallet, users, dashboard, auth, metrics
 from fastapi.staticfiles import StaticFiles
 from core.admin_guard import AdminAuthRedirect
 from fastapi.responses import RedirectResponse
@@ -15,7 +15,7 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.VITE_URL, settings.IONIC_URL, settings.WEB_SQLITE_URL, settings.RELAYER_URL],
+    allow_origins=[settings.VITE_URL, settings.IONIC_URL, settings.WEB_SQLITE_URL, settings.ENERGYHUB_URL],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -45,3 +45,4 @@ app.include_router(dashboard.router)
 app.include_router(users.router)
 app.include_router(auth.router)
 app.include_router(wallet.router)
+app.include_router(metrics.router)

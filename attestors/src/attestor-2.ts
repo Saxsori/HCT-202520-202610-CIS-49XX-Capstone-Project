@@ -29,14 +29,14 @@ async function processClaim(message: string) {
 	try {
 		const { claimId, householdId, amount, epoch } = JSON.parse(message);
 		
-		console.log(`[INFO] Received claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}`);
+		console.log(`[Attestor 2][INFO] Received claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}`);
 
 		const previous = recentClaims.get(householdId);
 
 		if (previous !== undefined && previous > 0) {
 			const jumpRatio = amount / previous;
 			if (jumpRatio > MAX_JUMP_RATIO) {
-				console.error(`[REJECTED] Claim amount ${amount} kW is an implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)}). ClaimId=${claimId}, HouseholdId=${householdId}`);
+				console.error(`[Attestor 2][REJECTED] Claim amount ${amount} kW is an implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)}). ClaimId=${claimId}, HouseholdId=${householdId}`);
 				return reject(claimId, `implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)})`);
 			}
 		}
@@ -44,26 +44,26 @@ async function processClaim(message: string) {
 		try {
 			const tx = await minAttestorContract.approveClaim(claimId);
 			await tx.wait();
-			console.log(`[INFO] Claim approved: claimId=${claimId}, householdId=${householdId}`);
+			console.log(`[Attestor 2][INFO] Claim approved: claimId=${claimId}, householdId=${householdId}`);
 	
 			recentClaims.set(householdId, amount);
-			console.log(`[INFO] Updated recent claims for householdId=${householdId}: ${amount} kW`);
+			console.log(`[Attestor 2][INFO] Updated recent claims for householdId=${householdId}: ${amount} kW`);
 		} catch (error) {
-			console.error('[ERROR] Failed to update recent claims:', error);
+			console.error('[Attestor 2][ERROR] Failed to update recent claims:', error);
 		}
 	} catch (error) {
-		console.error(`[ERROR] Failed to process claim :`, error);
+		console.error(`[Attestor 2][ERROR] Failed to process claim :`, error);
 	}
 }
 
 
 async function reject(claimId: string, reason: string) {
-	console.error(`[REJECTED] ${claimId}: ${reason}`);
+	console.error(`[Attestor 2][REJECTED] ${claimId}: ${reason}`);
 	try {
 		const tx = await minAttestorContract.rejectClaim(claimId);
 		await tx.wait();
 	} catch (err) {
-		console.error('[ERROR] rejectClaim failed:', err);
+		console.error('[Attestor 2][ERROR] rejectClaim failed:', err);
 	}
 }
 
@@ -77,11 +77,11 @@ async function main () {
 
 	await redisClient.subscribe('production:claims', async (message) => {
 		queue = queue.then(() => processClaim(message)).catch(err => {
-			console.error('[ERROR] Queue processing failed:', err);
+			console.error('[Attestor 2][ERROR] Queue processing failed:', err);
 		});
 	});
 
-	console.log('[INFO] Listening for claims on Redis channel "production:claims"...');
+	console.log('[Attestor 2][INFO] Listening for claims on Redis channel "production:claims"...');
 	await wallet.reset();
 }
 

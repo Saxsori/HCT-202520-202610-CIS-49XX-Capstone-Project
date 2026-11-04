@@ -3,7 +3,7 @@ const http = require("http")
 const { Server } = require("socket.io")
 const app = express()
 const server = http.createServer(app)
-const RELAYER_URL_DOCKER = import.meta.env.VITE_RELAYER_URL
+const ENERGYHUB_URL_DOCKER = import.meta.env.VITE_ENERGYHUB_URL
 
 const io = new Server(server, {
   cors: { origin: "*" }
@@ -31,5 +31,5 @@ io.on("connection", (socket) => {
 })
 
 server.listen(3000, () => {
-  console.log(`Socket server running on \`${RELAYER_URL_DOCKER}\``)
+  console.log(`Socket server running on \`${ENERGYHUB_URL_DOCKER}\``)
 })

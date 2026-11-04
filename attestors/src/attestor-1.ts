@@ -29,13 +29,13 @@ async function processClaim(message: string) {
 	try {
 		parsed = JSON.parse(message);
 	} catch (error) {
-		console.error('[ERROR] Failed to parse claim message:', error);
+		console.error('[Attestor 1][ERROR] Failed to parse claim message:', error);
 		return;
 	}
 
 	const { claimId, householdId, amount, epoch } = parsed;
 
-	console.log(`[INFO] Received claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}`);
+	console.log(`[Attestor 1][INFO] Received claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, epoch=${epoch}`);
 
 
 	try {
@@ -44,21 +44,21 @@ async function processClaim(message: string) {
 		// before proceeding with approval or rejection.
 		const onchain = await minAttestorContract.claims(claimId);
 		if (onchain.household === ethers.ZeroAddress) {
-			console.error(`[ERROR] claim ${claimId} does not exist on-chain, ignoring`);
+			console.error(`[Attestor 1][ERROR] claim ${claimId} does not exist on-chain, ignoring`);
 			return;
 		}
 		if (onchain.executed || onchain.rejected) return;
 		if (await minAttestorContract.hasAttested(claimId, baseWallet.address)) return;
 
 		if (!Number.isFinite(amount) || amount < MIN_PLAUSIBLE_KW || amount > MAX_PLAUSIBLE_KW) {
-			console.error(`[REJECTED] Claim amount ${amount} kW is outside the plausible range (${MIN_PLAUSIBLE_KW}-${MAX_PLAUSIBLE_KW} kW). ClaimId=${claimId}, HouseholdId=${householdId}`);
+			console.error(`[Attestor 1][REJECTED] Claim amount ${amount} kW is outside the plausible range (${MIN_PLAUSIBLE_KW}-${MAX_PLAUSIBLE_KW} kW). ClaimId=${claimId}, HouseholdId=${householdId}`);
 			return reject(claimId, `amount ${amount} outside plausible range`);
 		}
 
 		const walletUser = await resolveHouseholdIdToAddress(householdId);
-		console.log('Resolved address:', walletUser.wallet_address);
+		console.log('[Attestor 1][INFO] Resolved address:', walletUser.wallet_address);
 		if (!walletUser) {
-			console.error(`[ERROR] No wallet user found for householdId=${householdId}. Cannot approve claim.`);
+			console.error(`[Attestor 1][ERROR] No wallet user found for householdId=${householdId}. Cannot approve claim.`);
 			return reject(claimId, `no wallet user found for householdId=${householdId}`)	;
 		}
 
@@ -73,22 +73,22 @@ async function processClaim(message: string) {
 		const tx = await minAttestorContract.approveClaim(claimId);
 		await tx.wait();
 
-		console.log(`[SUCCESS] Approved energy claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, txHash=${tx.hash}`);
+		console.log(`[Attestor 1][SUCCESS] Approved energy claim: claimId=${claimId}, householdId=${householdId}, amount=${amount}, txHash=${tx.hash}`);
 	} catch (error) {
 		wallet.reset();
-		console.error(`[ERROR] Failed to process claim:`, error);
+		console.error(`[Attestor 1][ERROR] Failed to process claim:`, error);
 	}
 }
 
 
 async function reject(claimId: string, reason: string) {
-	console.error(`[REJECTED] claimId=${claimId}: ${reason}`);
+	console.error(`[Attestor 1][REJECTED] claimId=${claimId}: ${reason}`);
 	try {
 		const tx = await minAttestorContract.rejectClaim(claimId);
 		await tx.wait();
 	} catch (err) {
 		wallet.reset(); // resync nonce after a failed tx
-		console.error('[ERROR] rejectClaim failed:', err);
+		console.error(`[Attestor 1][ERROR] rejectClaim failed:`, err);
 	}
 }
 
@@ -102,17 +102,18 @@ async function main() {
 	await redisClient.connect();
 
 	await redisClient.subscribe('production:claims', async (message) => {
+		console.log('[Attestor 1][INFO] Received claim from Redis:', message);
 		queue = queue.then(() => processClaim(message)).catch(err => {
-			console.error('[ERROR] Queue processing failed:', err);
+			console.error('[Attestor 1][ERROR] Queue processing failed:', err);
 		});
 	});
 
-	console.log('[INFO] Listening for claims on Redis channel "production:claims"...');
+	console.log('[Attestor 1][INFO] Listening for claims on Redis channel "production:claims"...');
 	await wallet.reset();
 }
 
 
 main().catch((error) => {
-	console.error(error);
+	console.error('[Attestor 1][ERROR] Main function failed:', error);
 	process.exitCode = 1;
 });

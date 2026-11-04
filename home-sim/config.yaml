@@ -1,0 +1,42 @@
+# Simulator settings. Mounted into the container, so edit and restart, no rebuild needed.
+# Precedence: CLI flags > environment variables > this file > defaults.
+
+energyhub:
+  # REQUIRED. Or set the ENERGYHUB_URL environment variable (e.g. in .env), which wins over this.
+  # The simulator joins the Docker network `energyhub-simulator-network`, so use the energyhub's
+  # container (or service) name as the host, not localhost: http://<name>:<port>/<path>
+  url: "http://energy-hub:3000/energy"
+  # Prefer the ENERGYHUB_TOKEN environment variable (in .env) over putting secrets here.
+  token: ""
+  timeout: 10        # seconds per request
+  retries: 3         # attempts per data point before it is written to failed_path
+
+# Households to simulate. Each `id` is sent to the energyhub as `householdId`.
+#   type: consumer  -> load only (generation is always 0)
+#   type: prosumer  -> load + PV generation
+# If this list is missing or empty, `consumers` / `prosumers` below are used instead and
+# ids are generated as consumer_001, prosumer_001, ...
+households:
+  - id: "house-001"
+    type: consumer
+  - id: "house-002"
+    type: consumer
+  - id: "house-003"
+    type: prosumer
+  - id: "house-004"
+    type: prosumer
+
+simulation:
+  # consumers: 3     # fallback counts, only used when `households` above is not set
+  # prosumers: 2
+  days: 1            # days to simulate; 0 = run forever
+  start_date: null   # "YYYY-MM-DD" (UTC); null = today
+  # Pacing. Each timestamp, all households are sent one after another:
+  delay: 0.05              # seconds to wait between households within the same timestamp
+  interval_seconds: 36   # real seconds between timestamps; 3600 = one simulated hour per real
+                           # hour (a 1-day run takes ~23 h). 0 = send everything immediately.
+  dry_run: false     # true = print payloads, send nothing
+  mock: false        # true = synthetic data, skip HEDGE
+  seed: 0            # mock engine only
+  hedge_path: /opt/hedge          # where the Dockerfile clones HEDGE
+  failed_path: /output/failed.jsonl   # unsent payloads land here (mounted volume)

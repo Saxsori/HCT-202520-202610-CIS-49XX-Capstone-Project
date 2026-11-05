@@ -8,6 +8,7 @@ import AIRecommendations from '@/views/AIRecommendations.vue';
 import RankingPage from '@/views/RankingPage.vue';
 import TabsPage from '@/components/TabsPage.vue';
 import { registerAuthGuard } from './guards';
+import EnergyHistory from '@/views/EnergyHistory.vue'
 
 const routes: Array<RouteRecordRaw> = [
 	{
@@ -44,7 +45,11 @@ const routes: Array<RouteRecordRaw> = [
 			{
 				path: 'forecast',
 				component: EnergyForcast,
-			}
+			},
+			{
+				path: 'history',
+				component: EnergyHistory,
+			},
 		],
 	},
 ];

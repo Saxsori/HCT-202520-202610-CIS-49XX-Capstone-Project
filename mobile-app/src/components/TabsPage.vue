@@ -17,6 +17,10 @@
 					<ion-icon :icon="trophy" />
 					<ion-label>Ranking</ion-label>
 				</ion-tab-button>
+				<ion-tab-button tab="history" href="/history">
+				<ion-icon :icon="time" />
+				<ion-label>History</ion-label>
+				</ion-tab-button>
 			</ion-tab-bar>
 		</ion-tabs>
 	</ion-page>

@@ -235,6 +235,26 @@ def get_household_forecast(
     }
 
 
+# GET /api/forecast/HH-1550/actual
+# Measured readings only. No forecast is run, so this works even when the
+# household has not collected enough history for the model yet.
+@router.get("/{household_id}/actual")
+def get_household_actual(
+    household_id: str,
+    period: str = Query(
+        default="30days",
+        description="Range: today, 7days, 14days, or 30days",
+        pattern="^(today|7days|14days|30days)$",
+    ),
+):
+    rows = get_actual_rows(influx, household_id, period)
+
+    return {
+        "household_id": household_id,
+        "actual": prepare_actual_rows(rows),
+    }
+
+
 # GET /api/forecast/HH-1550/accuracy
 @router.get("/{household_id}/accuracy")
 def get_household_forecast_accuracy(

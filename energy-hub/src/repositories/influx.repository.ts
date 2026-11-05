@@ -1,7 +1,7 @@
-import { InfluxDB, Point } from '@influxdata/influxdb-client';
+import { InfluxDB, Point,  flux, fluxDateTime, fluxString } from '@influxdata/influxdb-client';
 import { env } from '../config/env';
 import { EXPORT_CAP_KWH } from '../config/timing';
-
+import { EnergyTotals } from '../types/energy.types';
 
 const url = env.influxDbUrl;
 const token = env.influxDbToken;
@@ -189,3 +189,41 @@ export async function pingInflux() {
 export const isInfluxConnected = async () => {
 	try { await pingInflux(); return true; } catch { return false; }
 };
+
+
+// This function queries InfluxDB to calculate the total energy generated, consumed, exported, and imported for a specific household within a given time range.
+export async function queryHouseholdTotals(householdId: string, start: Date, stop: Date): Promise<EnergyTotals> {
+	// Sum every reading in [start, stop) into one row
+	// Consumption and generation are written as separate points with the same timestamp, so pivot joins them back into one row per reading
+	// A reading only has the fields that were written for it, so missing ones default to 0
+	// Per reading: surplus (generation > consumption) counts as exported, deficit counts as imported from the grid
+	const query = flux`
+		from(bucket: ${fluxString(bucket)})
+			|> range(start: ${fluxDateTime(start.toISOString())}, stop: ${fluxDateTime(stop.toISOString())})
+			|> filter(fn: (r) => r._measurement == "energy" and r.householdId == ${fluxString(householdId)})
+			|> filter(fn: (r) => r._field == "consumption" or r._field == "generation")
+			|> group(columns: ["householdId"])
+			|> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
+			|> map(fn: (r) => ({
+				gen: if exists r.generation then r.generation else 0.0,
+				cons: if exists r.consumption then r.consumption else 0.0
+			}))
+			|> group()
+			|> reduce(
+				identity: { generated: 0.0, consumed: 0.0, exported: 0.0, imported: 0.0 },
+				fn: (r, accumulator) => ({
+					generated: accumulator.generated + r.gen,
+					consumed: accumulator.consumed + r.cons,
+					exported: accumulator.exported + (if r.gen > r.cons then r.gen - r.cons else 0.0),
+					imported: accumulator.imported + (if r.cons > r.gen then r.cons - r.gen else 0.0)
+				})
+			)
+	`;
+	const [row] = await queryApi.collectRows<EnergyTotals>(query);
+	return {
+		generated: row?.generated ?? 0,
+		consumed: row?.consumed ?? 0,
+		exported: row?.exported ?? 0,
+		imported: row?.imported ?? 0,
+	};
+}

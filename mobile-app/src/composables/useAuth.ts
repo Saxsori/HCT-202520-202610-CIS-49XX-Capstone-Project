@@ -6,6 +6,11 @@ import { secureStorage } from '../services/secureStorage'
 interface Household {
 	id: string
 	household_id: string
+	first_name?: string | null
+	last_name?: string | null
+	email?: string | null
+	household_type?: string | null
+	household_location?: string | null
 }
 
 

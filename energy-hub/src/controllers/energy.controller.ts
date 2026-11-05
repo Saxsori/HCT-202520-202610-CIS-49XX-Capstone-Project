@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { EnergyUpdate } from '../types/energy.types';
-import { ingestEnergyUpdate, getHouseholdHistory } from '../services/energy.service';
+import { ingestEnergyUpdate, getHouseholdHistory, getHouseholdTotals } from '../services/energy.service';
 
 
 // Write data endpoint to receive energy updates from clients and store them in InfluxDB
@@ -41,3 +41,22 @@ export async function getEnergy(req: Request, res: Response) {
 	}
 }
 
+// Totals for one time window, the client sends the window so "today" and "this month" follow the user's timezone
+// e.g. GET /energy/HH-001/summary?start=2026-10-27T00:00:00.000Z&stop=2026-10-27T15:30:00.000Z
+export async function getEnergySummary(req: Request, res: Response) {
+	const { householdId } = req.params;
+	const start = new Date(String(req.query.start));
+	const stop = req.query.stop ? new Date(String(req.query.stop)) : new Date();
+
+	if (!/^[\w.-]+$/.test(householdId)) return res.status(400).json({ error: 'Invalid householdId' });
+	if (isNaN(start.getTime()) || isNaN(stop.getTime()) || start >= stop) {
+		return res.status(400).json({ error: "Invalid 'start'/'stop', use ISO 8601 dates with start < stop" });
+	}
+
+	try {
+		res.status(200).json(await getHouseholdTotals(householdId, start, stop));
+	} catch (err: any) {
+		console.error('Summary query error:', err);
+		res.status(500).json({ error: err.message });
+	}
+}

@@ -23,6 +23,11 @@ class TokenPair(BaseModel):
 class UserOut(BaseModel):
 	id: int
 	household_id: str
+	first_name: str | None = None
+	last_name: str | None = None
+	email: str | None = None
+	household_type: str | None = None
+	household_location: str | None = None
 
 	class Config:
 		from_attributes = True

@@ -19,6 +19,12 @@ body {
   box-shadow: var(--shadow-sm);
 }
 
+.back-link {
+  display: inline-flex; align-items: center; gap: 6px; margin-bottom: 1.25rem;
+  font-size: 13px; color: var(--muted); text-decoration: none; transition: color .15s;
+}
+.back-link:hover { color: var(--primary); }
+
 .brand { font-size: 11px; color: var(--primary); letter-spacing: 1px; margin-bottom: 6px; font-weight: 700; }
 h2 { font-size: 22px; font-weight: 600; color: var(--text); margin-bottom: 2rem; }
 

@@ -3,27 +3,82 @@
 {% block title %}Manage Households{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', path='css/manage.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='css/metrics.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='css/manage.css') }}?v=2">
 {% endblock %}
 
 {% block content %}
 <div class="page-header">
   <div>
     <div class="page-title">Manage Households</div>
-    <div class="page-sub">47 registered · 44 active</div>
+    <div class="page-sub">{{ households|length }} registered · {{ active_count }} active</div>
   </div>
   <div class="page-actions">
     <a href="/registerHousehold" class="btn primary">+ Register a new Household</a>
   </div>
 </div>
 
-<div class="search-wrap">
-  <span class="search-icon">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="11" cy="11" r="8"/>
-      <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-    </svg>
-  </span>
-  <input class="search" type="text" placeholder="Search by name, ID or owner...">
+<div class="toolbar">
+  <div class="search-wrap">
+    <span class="search-icon">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+    </span>
+    <input id="hh-search" class="search" type="text" placeholder="Search by household ID..." autocomplete="off">
+  </div>
+
+  <div class="type-filter" role="group" aria-label="Filter by household type">
+    <button type="button" class="filter-btn active" data-type="all">All</button>
+    <button type="button" class="filter-btn" data-type="consumer">Consumer</button>
+    <button type="button" class="filter-btn" data-type="prosumer">Prosumer</button>
+  </div>
 </div>
+
+<div class="panel metrics-panel">
+  <div class="panel-header">
+    <div class="panel-title">Registered households</div>
+    <div class="panel-meta">
+      <span class="meta-label">SHOWING</span><span class="panel-count" id="hh-visible">{{ households|length }}</span>
+      <span class="meta-divider"></span>
+      <span class="meta-label">TOTAL</span><span class="panel-count">{{ households|length }}</span>
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table class="tx-table metric-table hh-table">
+      <thead>
+        <tr><th>Household</th><th>Owner</th><th>Type</th><th>Wallet</th><th>Status</th><th>Registered</th></tr>
+      </thead>
+      <tbody>
+        {% for h in households %}
+        <tr data-id="{{ h.household_id|lower }}" data-type="{{ h.household_type|lower }}">
+          <td><div class="tx-route-cell">{{ h.household_id }}</div><div class="tx-hash">{{ h.household_location }}</div></td>
+          <td class="desc"><div class="owner-name">{{ h.first_name }} {{ h.last_name }}</div><div class="formula">{{ h.email }}</div></td>
+          <td><span class="badge {{ h.household_type|lower }}">{{ h.household_type }}</span></td>
+          <td>
+            {% if h.wallets %}
+            <div class="tx-time" title="{{ h.wallets[0].wallet_address }}">{{ h.wallets[0].wallet_address[:6] }}…{{ h.wallets[0].wallet_address[-4:] }}</div>
+            {% else %}
+            <div class="tx-time muted-light">Not linked</div>
+            {% endif %}
+          </td>
+          <td><span class="badge {{ 'active' if h.is_active else 'inactive' }}">{{ 'Active' if h.is_active else 'Inactive' }}</span></td>
+          <td><div class="tx-time">{{ h.created_at.strftime('%d %b %Y') }}</div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div id="hh-empty" class="empty" {% if households %}hidden{% endif %}>
+    {{ 'No households match your search.' if households else 'No households registered yet.' }}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', path='js/manage.js') }}?v=2"></script>
 {% endblock %}

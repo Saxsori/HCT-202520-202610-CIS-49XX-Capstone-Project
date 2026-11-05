@@ -12,5 +12,14 @@ templates = Jinja2Templates(directory="templates")
 
 
 @router.get("/manageHousehold", response_class=HTMLResponse)
-def manage(request: Request, admin=Depends(require_admin)):
-    return templates.TemplateResponse("manage_household.html", {"request": request, "admin": admin, "active_nav": "households"})
+def manage(request: Request, db: Session = Depends(get_db), admin=Depends(require_admin)):
+    # Newest registrations first, search and type filter happen client side
+    households = sorted(UserRepository(db).get_all(), key=lambda u: u.created_at, reverse=True)
+    active_count = sum(1 for u in households if u.is_active)
+    return templates.TemplateResponse("manage_household.html", {
+        "request": request,
+        "admin": admin,
+        "active_nav": "households",
+        "households": households,
+        "active_count": active_count,
+    })

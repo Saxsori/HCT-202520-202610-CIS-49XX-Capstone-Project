@@ -1,4 +1,8 @@
-.search-wrap { position: relative; margin-top: 4px; }
+/* Panel, table and base badge styles come from dashboard.css + metrics.css, same as the Metrics page */
+
+.toolbar { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; flex-wrap: wrap; }
+
+.search-wrap { position: relative; flex: 1; min-width: 220px; }
 .search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted-light); display: flex; }
 .search {
   width: 100%;
@@ -12,3 +16,30 @@
   transition: border .2s;
 }
 .search:focus { border-color: var(--primary); }
+
+/* Type filter, segmented like the period toggle */
+.type-filter { display: flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.filter-btn {
+  border: none; background: transparent; cursor: pointer; padding: 8px 14px; border-radius: var(--radius-sm);
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase;
+  color: var(--muted); transition: background .15s, color .15s;
+}
+.filter-btn:hover { background: var(--surface-hover); color: var(--text); }
+.filter-btn.active { background: rgba(var(--primary-rgb),.08); color: var(--primary); }
+
+/* Table tweaks on top of .metric-table */
+.table-scroll { overflow-x: auto; }
+.hh-table td { white-space: nowrap; }
+.hh-table td.desc { max-width: none; }
+.hh-table tbody tr[hidden] { display: none; }
+.owner-name { font-weight: 500; }
+.muted-light { color: var(--muted-light); }
+
+/* Type and status badges */
+.badge.prosumer { background: rgba(var(--primary-rgb),.08); border: 1px solid rgba(var(--primary-rgb),.25); color: var(--primary-muted); }
+.badge.consumer { background: rgba(var(--info-rgb),.08); border: 1px solid rgba(var(--info-rgb),.25); color: var(--info); }
+.badge.active   { background: rgba(var(--primary-rgb),.08); border: 1px solid rgba(var(--primary-rgb),.25); color: var(--primary-muted); }
+.badge.inactive { background: rgba(var(--muted-rgb),.08); border: 1px solid rgba(var(--muted-rgb),.25); color: var(--muted); }
+
+.empty { padding: 32px 20px; text-align: center; color: var(--muted); font-size: 13px; font-family: var(--font-mono); }
+.empty[hidden] { display: none; }

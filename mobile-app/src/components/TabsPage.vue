@@ -13,9 +13,9 @@
 					<ion-label>Energy Forecast</ion-label>
 				</ion-tab-button>
 
-				<ion-tab-button tab="ranking" href="/ranking">
+				<ion-tab-button tab="Transferhistory" href="/Transferhistory">
 					<ion-icon :icon="trophy" />
-					<ion-label>Ranking</ion-label>
+					<ion-label>Transfer History</ion-label>
 				</ion-tab-button>
 				<ion-tab-button tab="history" href="/history">
 				<ion-icon :icon="time" />
@@ -28,5 +28,5 @@
 
 <script setup lang="ts">
 import { IonPage, IonTabs, IonRouterOutlet, IonTabBar, IonTabButton, IonLabel, IonIcon } from '@ionic/vue';
-import { home, colorWand, bulb, trophy, analytics } from 'ionicons/icons';
+import { home, colorWand, bulb, trophy, analytics , time  } from 'ionicons/icons';
 </script>

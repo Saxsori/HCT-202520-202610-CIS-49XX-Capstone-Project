@@ -437,8 +437,28 @@ def verify(run):
 	print("SSR = 1 - (total import / total demand)")
 	print("Curtailment reduction % = (base curtailment - p2p curtailment) / base curtailment * 100")
 	print("CO2 reduction % = (base CO2 - p2p CO2) / base CO2 * 100")
-	print(f"\nSSR base={base['ssr']:.4f} p2p={p2p['ssr']:.4f} | curtail base={base['cur']:.2f} -> p2p={p2p['cur']:.2f} ({cr(base['cur'], p2p['cur']):.1f}%) "
-		  f"| CO2 base={base['co2']:.2f} -> p2p={p2p['co2']:.2f} kg ({cr(base['co2'], p2p['co2']):.1f}%) | traded {traded:.2f} kWh")
+	rows = [
+		("SSR",              f"{base['ssr']:.4f}", f"{p2p['ssr']:.4f}", ""),
+		("Curtailment (kWh)", f"{base['cur']:.2f}", f"{p2p['cur']:.2f}", f"-{cr(base['cur'], p2p['cur']):.1f}%"),
+		("CO2 (kg)",          f"{base['co2']:.2f}", f"{p2p['co2']:.2f}", f"-{cr(base['co2'], p2p['co2']):.1f}%"),
+	]
+	header = ("Metric", "Baseline", "P2P", "Reduction")
+
+	widths = [max(len(str(r[i])) for r in [header, *rows]) for i in range(4)]
+	line = "+-" + "-+-".join("-" * w for w in widths) + "-+"
+	fmt = lambda r: "| " + " | ".join(
+		str(c).ljust(widths[0]) if i == 0 else str(c).rjust(widths[i])
+		for i, c in enumerate(r)
+	) + " |"
+
+	print()
+	print(line)
+	print(fmt(header))
+	print(line)
+	for r in rows:
+		print(fmt(r))
+	print(line)
+	print(f"Traded: {traded:.2f} kWh")
 	print(f"\n{'ALL CHECKS PASSED' if not FAILS else str(len(FAILS)) + ' CHECK(S) FAILED'}")
 	print(f"\n{'='*40}\n{'='*15} END-TO-END TEST {'='*15}\n{'='*40}")
 	sys.exit(1 if FAILS else 0)

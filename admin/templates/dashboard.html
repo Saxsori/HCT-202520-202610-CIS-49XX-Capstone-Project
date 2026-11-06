@@ -57,6 +57,15 @@
     </div>
     {{ spark(d.hourly.tx_count, 'var(--info)') }}
   </div>
+  <div class="kpi-card">
+	<div class="kpi-label">TX Rate</div>
+	<div class="kpi-value info">{{ '%.1f'|format(tx_rate.per_hour) }}<sup>/h</sup></div>
+	<div class="kpi-foot muted">avg over {{ tx_rate.hours }} h · peak {{ '%.0f'|format(tx_rate.peak) }}/h</div>
+	{% if tx_rate.confirmed_pct is not none %}
+	<div class="kpi-foot {{ 'green' if tx_rate.confirmed_pct >= 100 else 'muted' }}">{{ '%.0f'|format(tx_rate.confirmed_pct) }}% confirmed</div>
+	<div class="mini-bar" style="width:100%;margin-top:10px"><div class="mini-bar-fill" style="width:{{ tx_rate.confirmed_pct }}%"></div></div>
+	{% endif %}
+	</div>
 </div>
 
 <div class="content-grid">

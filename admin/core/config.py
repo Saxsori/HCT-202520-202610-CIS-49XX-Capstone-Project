@@ -21,6 +21,9 @@ class Settings(BaseSettings):
 	ENERGYHUB_URL: str
 	ADMIN_USERNAME: str
 	ADMIN_PASSWORD: str
+	LOCAL_TIMEZONE: str
+	SILENT_AFTER_MINUTES: int = 2
+
 
 	class Config:
 		env_file = f"{BASE_DIR}/.env"

@@ -1,29 +1,36 @@
 from datetime import datetime
-from typing import List, Optional
+from enum import Enum
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 
-# ---- energy-hub payload (camelCase on the wire, snake_case in Python) ----
+class Period(str, Enum):
+    DAY = "day"
+    MONTH = "month"
+    YEAR = "year"
+    TOTAL = "total"
+
+
+Status = Literal["active", "silent", "never", "unknown"]
+
+
+# camelCase on the wire, snake_case in Python
 class _CamelModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
 
 class EnergyStats(_CamelModel):
     household_id: str
-    type: str
     consumed_kwh: float
     generated_kwh: float
     net_kwh: float
     self_sufficiency_pct: float
-    last_seen: Optional[datetime] = None
+    last_seen: datetime
 
 
 class EnergySummary(_CamelModel):
-    total: int
-    prosumers: int
-    consumers: int
     total_consumed_kwh: float
     total_generated_kwh: float
     high_consumption_threshold_kwh: float
@@ -36,7 +43,7 @@ class EnergyOverview(_CamelModel):
     summary: EnergySummary
 
 
-# ---- what the page renders ----
+# used in page rendering
 class HouseholdRow(BaseModel):
     id: str
     name: str
@@ -44,6 +51,7 @@ class HouseholdRow(BaseModel):
     location: str = ""
     type: str = ""
     registered: bool = True
+    status: Status
     stats: Optional[EnergyStats] = None
 
 
@@ -53,17 +61,27 @@ class Highlight(BaseModel):
     kwh: float
 
 
+class SilentEntry(BaseModel):
+    id: str
+    name: str
+    last_seen: Optional[datetime] = None
+
+
 class OverviewSummary(BaseModel):
     top_producer: Optional[Highlight] = None
     high_consumption: List[Highlight] = []
     high_consumption_threshold_kwh: float
     total_consumed_kwh: float
     total_generated_kwh: float
+    silent: List[SilentEntry] = []
 
 
 class HouseholdOverview(BaseModel):
+    period: Period
+    period_label: str
     rows: List[HouseholdRow]
     summary: Optional[OverviewSummary] = None
     registered_count: int
     active_count: int
+    silent_count: int
     error: Optional[str] = None

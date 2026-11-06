@@ -27,3 +27,10 @@
 .cell-sub { font-size: 12px; color: var(--muted-light); }
 .muted { color: var(--muted-light); }
 .badge.warn { border-color: #d97706; color: #d97706; }
+.tabs { display: flex; gap: 4px; margin: 16px 0; border-bottom: 1px solid var(--border); }
+.tab { padding: 8px 14px; color: var(--muted-light); text-decoration: none; border-bottom: 2px solid transparent; }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+.card-warn { border-color: #d97706; }
+.badge.status-active { color: #16a34a; border-color: #16a34a; }
+.badge.status-silent, .badge.status-never { color: #d97706; border-color: #d97706; }
+.badge.status-unknown { color: var(--muted-light); }

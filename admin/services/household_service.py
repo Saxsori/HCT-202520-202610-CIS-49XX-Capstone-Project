@@ -1,5 +1,7 @@
 import logging
-from typing import Dict, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Dict, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import ValidationError
@@ -7,53 +9,92 @@ from pydantic import ValidationError
 import data.models as models
 from data.repositories.user_repository import UserRepository
 from schemas.household import (
-    EnergyOverview, EnergyStats, Highlight, HouseholdOverview, HouseholdRow, OverviewSummary,
+    EnergyOverview, EnergyStats, Highlight, HouseholdOverview, HouseholdRow,
+    OverviewSummary, Period, SilentEntry, Status,
 )
 
 logger = logging.getLogger(__name__)
 
+PERIOD_LABELS = {
+    Period.DAY: "Today",
+    Period.MONTH: "This month",
+    Period.YEAR: "This year",
+    Period.TOTAL: "All time",
+}
+EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
 
 class HouseholdService:
-    def __init__(self, repo: UserRepository, energy_hub_url: str, timeout: float = 10.0):
+    def __init__(self, repo: UserRepository, energy_hub_url: str, tz_name: str = "UTC",
+                 silent_after_minutes: int = 60, timeout: float = 10.0):
         self.repo = repo
         self.energy_hub_url = energy_hub_url.rstrip("/")
+        self.tz = ZoneInfo(tz_name)
+        self.silent_after = timedelta(minutes=silent_after_minutes)
         self.timeout = timeout
 
-    def get_overview(self, window: str = "-24h") -> HouseholdOverview:
+    def get_overview(self, period: Period = Period.DAY) -> HouseholdOverview:
         users = self.repo.get_all()
+        start, stop = self._window(period)
 
         energy: Optional[EnergyOverview] = None
         error: Optional[str] = None
         try:
-            energy = self._fetch_energy(window)
+            energy = self._fetch_energy(start, stop)
         except (httpx.HTTPError, ValidationError, ValueError):
             logger.warning("Energy hub unavailable", exc_info=True)
             error = "Energy hub is unreachable, showing registry data only."
 
         stats: Dict[str, EnergyStats] = {h.household_id: h for h in energy.households} if energy else {}
+        now = datetime.now(timezone.utc)
 
-        rows = [self._registered_row(u, stats.get(u.household_id)) for u in users]
+        rows = [self._registered_row(u, stats.get(u.household_id), energy is not None, now) for u in users]
         registered_ids = {u.household_id for u in users}
-        rows += [self._unregistered_row(s) for hid, s in stats.items() if hid not in registered_ids]
+        rows += [self._unregistered_row(s, now) for hid, s in stats.items() if hid not in registered_ids]
 
+        registered = [r for r in rows if r.registered]
         names = {r.id: r.name for r in rows}
         return HouseholdOverview(
+            period=period,
+            period_label=PERIOD_LABELS[period],
             rows=rows,
-            summary=self._build_summary(energy, names) if energy else None,
+            summary=self._build_summary(energy, names, registered) if energy else None,
             registered_count=len(users),
-            active_count=sum(1 for r in rows if r.registered and r.stats),
+            active_count=sum(1 for r in registered if r.status == "active"),
+            silent_count=sum(1 for r in registered if r.status in ("silent", "never")),
             error=error,
         )
 
-    # ---- helpers -----------------------------------------------------------
-    def _fetch_energy(self, window: str) -> EnergyOverview:
+	# time window
+    def _window(self, period: Period) -> Tuple[datetime, datetime]:
+        """Calendar window in the configured timezone, returned as UTC."""
+        now = datetime.now(self.tz)
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if period is Period.DAY:
+            start = midnight
+        elif period is Period.MONTH:
+            start = midnight.replace(day=1)
+        elif period is Period.YEAR:
+            start = midnight.replace(month=1, day=1)
+        else:
+            start = EPOCH
+        return start.astimezone(timezone.utc), now.astimezone(timezone.utc)
+
+    def _fetch_energy(self, start: datetime, stop: datetime) -> EnergyOverview:
         with httpx.Client(timeout=self.timeout) as client:
-            r = client.get(f"{self.energy_hub_url}/households", params={"from": window})
+            r = client.get(f"{self.energy_hub_url}/households", params={"start": start.isoformat(), "stop": stop.isoformat()})
             r.raise_for_status()
         return EnergyOverview.model_validate(r.json())
 
-    @staticmethod
-    def _registered_row(user: models.User, stats: Optional[EnergyStats]) -> HouseholdRow:
+    def _status(self, stats: Optional[EnergyStats], energy_ok: bool, now: datetime) -> Status:
+        if not energy_ok:
+            return "unknown"
+        if stats is None:
+            return "never"
+        return "silent" if now - stats.last_seen > self.silent_after else "active"
+
+    def _registered_row(self, user: models.User, stats: Optional[EnergyStats],
+                        energy_ok: bool, now: datetime) -> HouseholdRow:
         return HouseholdRow(
             id=user.household_id,
             name=f"{user.first_name} {user.last_name}",
@@ -61,21 +102,26 @@ class HouseholdService:
             location=user.household_location or "",
             type=(user.household_type or "").lower(),
             registered=True,
+            status=self._status(stats, energy_ok, now),
             stats=stats,
         )
 
-    @staticmethod
-    def _unregistered_row(stats: EnergyStats) -> HouseholdRow:
-        # sending readings but missing from the registry
-        return HouseholdRow(id=stats.household_id, name="Unregistered", type=stats.type,
-                            registered=False, stats=stats)
+    def _unregistered_row(self, stats: EnergyStats, now: datetime) -> HouseholdRow:
+        return HouseholdRow(id=stats.household_id, name="Unregistered", registered=False,
+                            status=self._status(stats, True, now), stats=stats)
 
     @staticmethod
-    def _build_summary(energy: EnergyOverview, names: Dict[str, str]) -> OverviewSummary:
+    def _build_summary(energy: EnergyOverview, names: Dict[str, str], registered: list) -> OverviewSummary:
         s = energy.summary
 
         def highlight(h: EnergyStats, kwh: float) -> Highlight:
             return Highlight(id=h.household_id, name=names.get(h.household_id, h.household_id), kwh=kwh)
+
+        silent = sorted(
+            (SilentEntry(id=r.id, name=r.name, last_seen=r.stats.last_seen if r.stats else None)
+             for r in registered if r.status in ("silent", "never")),
+            key=lambda e: e.last_seen or EPOCH,
+        )
 
         return OverviewSummary(
             top_producer=highlight(s.top_producer, s.top_producer.generated_kwh) if s.top_producer else None,
@@ -83,4 +129,5 @@ class HouseholdService:
             high_consumption_threshold_kwh=s.high_consumption_threshold_kwh,
             total_consumed_kwh=s.total_consumed_kwh,
             total_generated_kwh=s.total_generated_kwh,
+            silent=silent,
         )

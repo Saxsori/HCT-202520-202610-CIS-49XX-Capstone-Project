@@ -12,7 +12,10 @@
 <div class="page-header">
   <div>
     <div class="page-title">Manage Households</div>
-    <div class="page-sub">{{ overview.registered_count }} registered · {{ overview.active_count }} reporting data (last 24h)</div>
+    <div class="page-sub">
+      {{ overview.registered_count }} registered · {{ overview.active_count }} active ·
+      {{ overview.silent_count }} silent · {{ overview.period_label|lower }}
+    </div>
   </div>
   <div class="page-actions">
     <a href="/registerHousehold" class="btn primary">+ Register a new Household</a>
@@ -20,6 +23,12 @@
 </div>
 
 {% if overview.error %}<div class="banner-error">{{ overview.error }}</div>{% endif %}
+
+<div class="tabs">
+  {% for value, label in [('day', 'Today'), ('month', 'This month'), ('year', 'This year'), ('total', 'All time')] %}
+  <a class="tab {{ 'active' if overview.period.value == value }}" href="?period={{ value }}">{{ label }}</a>
+  {% endfor %}
+</div>
 
 {% if s %}
 <div class="summary-grid">
@@ -30,7 +39,7 @@
       <div class="card-sub">{{ s.top_producer.id }} · {{ s.top_producer.kwh }} kWh generated</div>
     {% else %}
       <div class="card-value">—</div>
-      <div class="card-sub">No generation yet</div>
+      <div class="card-sub">No generation in this period</div>
     {% endif %}
   </div>
   <div class="card">
@@ -38,6 +47,14 @@
     <div class="card-value">{{ s.high_consumption|length }} households</div>
     <div class="card-sub">&gt; {{ s.high_consumption_threshold_kwh }} kWh
       {% if s.high_consumption %}· {{ s.high_consumption|map(attribute='name')|join(', ') }}{% endif %}</div>
+  </div>
+  <div class="card {{ 'card-warn' if s.silent }}">
+    <div class="card-label">Silent households</div>
+    <div class="card-value">{{ s.silent|length }}</div>
+    <div class="card-sub">
+      {% if s.silent %}{{ s.silent[:5]|map(attribute='name')|join(', ') }}{% if s.silent|length > 5 %} +{{ s.silent|length - 5 }} more{% endif %}
+      {% else %}All registered households are reporting{% endif %}
+    </div>
   </div>
   <div class="card">
     <div class="card-label">Community balance</div>
@@ -52,35 +69,44 @@
     <span class="search-icon"><!-- your svg --></span>
     <input class="search" id="hh-search" type="text" placeholder="Search by household ID, name or email...">
   </div>
-  <div class="chips" id="hh-chips">
-    <button class="chip active" data-type="all">All</button>
-    <button class="chip" data-type="prosumer">Prosumers</button>
-    <button class="chip" data-type="consumer">Consumers</button>
+  <div class="chips" data-filter="type">
+    <button class="chip active" data-value="all">All</button>
+    <button class="chip" data-value="prosumer">Prosumers</button>
+    <button class="chip" data-value="consumer">Consumers</button>
+  </div>
+  <div class="chips" data-filter="status">
+    <button class="chip active" data-value="all">Any status</button>
+    <button class="chip" data-value="silent">Silent</button>
   </div>
 </div>
 
 <table class="hh-table">
   <thead><tr>
-    <th>Household</th><th>Type</th><th>Location</th><th>Consumed</th><th>Generated</th>
-    <th>Net</th><th>Self-sufficiency</th><th>Last seen</th>
+    <th>Household</th><th>Type</th><th>Status</th><th>Consumed</th><th>Generated</th>
+    <th>Net</th><th>Self-sufficiency</th><th>Last seen (UTC)</th>
   </tr></thead>
   <tbody id="hh-rows">
     {% for h in overview.rows %}
-    <tr data-search="{{ (h.id ~ ' ' ~ h.name ~ ' ' ~ h.email)|lower }}" data-type="{{ h.type }}">
-      <td>{{ h.name }}<div class="cell-sub">{{ h.id }}{% if h.email %} · {{ h.email }}{% endif %}</div></td>
+    {% set is_silent = h.status in ['silent', 'never'] %}
+    <tr data-search="{{ (h.id ~ ' ' ~ h.name ~ ' ' ~ h.email)|lower }}"
+        data-type="{{ h.type }}" data-status="{{ 'silent' if is_silent else h.status }}">
+      <td>
+        {{ h.name }}
+        <div class="cell-sub">{{ h.id }}{% if h.email %} · {{ h.email }}{% endif %}{% if h.location %} · {{ h.location }}{% endif %}</div>
+      </td>
       <td>
         {% if h.registered %}<span class="badge {{ h.type }}">{{ h.type or '—' }}</span>
         {% else %}<span class="badge warn">unregistered</span>{% endif %}
       </td>
-      <td>{{ h.location or '—' }}</td>
+      <td><span class="badge status-{{ h.status }}">{{ 'never reported' if h.status == 'never' else h.status }}</span></td>
       {% if h.stats %}
         <td>{{ h.stats.consumed_kwh }} kWh</td>
         <td>{{ h.stats.generated_kwh }} kWh</td>
         <td>{{ '+' if h.stats.net_kwh > 0 }}{{ h.stats.net_kwh }} kWh</td>
         <td>{{ h.stats.self_sufficiency_pct }}%</td>
-        <td>{{ h.stats.last_seen.strftime('%Y-%m-%d %H:%M') if h.stats.last_seen else '—' }}</td>
+        <td>{{ h.stats.last_seen.strftime('%Y-%m-%d %H:%M') }}</td>
       {% else %}
-        <td colspan="4" class="muted">No readings in the last 24h</td>
+        <td colspan="4" class="muted">No readings yet</td>
         <td>—</td>
       {% endif %}
     </tr>

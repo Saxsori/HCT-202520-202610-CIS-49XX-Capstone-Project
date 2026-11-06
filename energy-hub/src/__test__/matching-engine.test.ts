@@ -1,14 +1,17 @@
-import { simpleGreedyMatch, calculateClearingPrice,  PRICE_CONSTANTS} from '../utils/matching.algo';
-import { encodeTransfers } from '../utils/commitment';
 import { ethers } from 'ethers';
+import { simpleGreedyMatch } from "../utils/matching.algo"
+import { PRICE_CONSTANTS, calculateClearingPrice } from "../utils/pricing";
+import { encodeTransfers } from "../utils/commitment";
+import { resolveHouseholdIdToAddress } from "../repositories/wallet.repository";
 
-import { resolveHouseholdIdToAddress } from '../utils/claim';
 
-jest.mock('../energy/claim-utils', () => ({
+jest.mock('../repositories/wallet.repository', () => ({
 	resolveHouseholdIdToAddress: jest.fn(),
 }));
 
 const mockResolve = resolveHouseholdIdToAddress as jest.MockedFunction<typeof resolveHouseholdIdToAddress>;
+
+const wei = (kwh: number) => ethers.parseUnits(kwh.toFixed(6), 18);
 
 beforeEach(() => {
 	mockResolve.mockReset();
@@ -46,7 +49,7 @@ describe('simpleGreedyMatch', () => {
 		expect(result).toEqual([{
 			from: '0x1111111111111111111111111111111111111111',
 			to: '0x2222222222222222222222222222222222222222',
-			amount: BigInt(10000),
+			amount: wei(10),
 			price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
 			fromHouseholdId: 'A',
 			toHouseholdId: 'B',
@@ -62,7 +65,7 @@ describe('simpleGreedyMatch', () => {
 		expect(result).toEqual([{
 			from: '0x1111111111111111111111111111111111111111',
 			to: '0x2222222222222222222222222222222222222222',
-			amount: BigInt(5000),
+			amount: wei(5),
 			price: BigInt(Math.round(expectedPrice * 1e6)),
 			fromHouseholdId: 'A',
 			toHouseholdId: 'B',
@@ -78,7 +81,7 @@ describe('simpleGreedyMatch', () => {
 		expect(result).toEqual([{
 			from: '0x1111111111111111111111111111111111111111',
 			to: '0x2222222222222222222222222222222222222222',
-			amount: BigInt(5000),
+			amount: wei(5),
 			price: BigInt(Math.round(expectedPrice * 1e6)),
 			fromHouseholdId: 'A',
 			toHouseholdId: 'B',
@@ -94,7 +97,7 @@ describe('simpleGreedyMatch', () => {
 			{
 				from: '0x1111111111111111111111111111111111111111',
 				to: '0x2222222222222222222222222222222222222222',
-				amount: BigInt(3000),
+				amount: wei(3),
 				price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
 				fromHouseholdId: 'A',
 				toHouseholdId: 'B',
@@ -102,7 +105,7 @@ describe('simpleGreedyMatch', () => {
 			{
 				from: '0x1111111111111111111111111111111111111111',
 				to: '0x3333333333333333333333333333333333333333',
-				amount: BigInt(7000),
+				amount: wei(7),
 				price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
 				fromHouseholdId: 'A',
 				toHouseholdId: 'C',
@@ -119,7 +122,7 @@ describe('simpleGreedyMatch', () => {
 			{
 				from: '0x1111111111111111111111111111111111111111',
 				to: '0x3333333333333333333333333333333333333333',
-				amount: BigInt(4000),
+				amount: wei(4),
 				price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
 				fromHouseholdId: 'A',
 				toHouseholdId: 'C',
@@ -127,7 +130,7 @@ describe('simpleGreedyMatch', () => {
 			{
 				from: '0x2222222222222222222222222222222222222222',
 				to: '0x3333333333333333333333333333333333333333',
-				amount: BigInt(6000),
+				amount: wei(6),
 				price: BigInt(Math.round(PRICE_CONSTANTS.BASE_PRICE_PER_KWH * 1e6)),
 				fromHouseholdId: 'B',
 				toHouseholdId: 'C',
@@ -142,7 +145,7 @@ describe('simpleGreedyMatch', () => {
 		);
 		// min(total surplus, total deficit)
 		const totalTraded = result.reduce((sum, m) => sum + m.amount, BigInt(0))
-		expect(totalTraded).toBe(BigInt(10000)); // 6 + 4 = 10, 3 + 7 = 10, so total traded should be 10 kWh
+		expect(totalTraded).toBe(wei(10)); // 6 + 4 = 10, 3 + 7 = 10, so total traded should be 10 kWh
 	});
 
 	test('does not mutate input arrays', async () => {
@@ -178,13 +181,13 @@ describe('encodeTransfers hash determinism', () => {
 		{ 
 			from: '0x1111111111111111111111111111111111111111',
 			to: '0x3333333333333333333333333333333333333333',
-			amount: BigInt(5),
+			amount: wei(5),
 			price: BigInt(10) 
 		},
 		{ 
 			from: '0x2222222222222222222222222222222222222222',
 			to: '0x4444444444444444444444444444444444444444',
-			amount: BigInt(3),
+			amount: wei(3),
 			price: BigInt(12) 
 		},
 	];
@@ -196,7 +199,7 @@ describe('encodeTransfers hash determinism', () => {
 	});
 
 	test('different amounts produce different hashes', () => {
-		const modified = [{ from: '0x1111111111111111111111111111111111111111', to: '0x3333333333333333333333333333333333333333', amount: BigInt(99), price: BigInt(10) }];
+		const modified = [{ from: '0x1111111111111111111111111111111111111111', to: '0x3333333333333333333333333333333333333333', amount: wei(99), price: BigInt(10) }];
 		const hashA = ethers.keccak256(encodeTransfers(sampleTransfers));
 		const hashB = ethers.keccak256(encodeTransfers(modified));
 		expect(hashA).not.toBe(hashB);

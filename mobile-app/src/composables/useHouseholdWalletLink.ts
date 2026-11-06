@@ -31,6 +31,19 @@ export function useHouseholdWalletLink() {
 		return wallet.wallet_address;
 	}
 
+	async function getHouseholdByWalletAddress(walletAddress: string) {
+		const res = await fetch(`${VITE_API_BASE_URL}/wallet/address/${walletAddress}`, {
+			method: 'GET',
+		});
+
+		if (!res.ok) {
+			throw new Error('failed to get household by wallet address');
+		}
+
+		const wallet: WalletUser = await res.json();
+		return wallet.household_id;
+	}
+
     async function linkHousehold(householdId: string) : Promise<WalletUser> {
         const signer = await getSigner();
         const message = VITE_WALLET_SIGNATURE_MESSAGE + ` for household ${householdId}`;
@@ -73,5 +86,5 @@ export function useHouseholdWalletLink() {
 		return res.json();
 	}
 
-    return { linkHousehold, unlinkHousehold, getWalletAddressbyHousehold };
+    return { linkHousehold, unlinkHousehold, getWalletAddressbyHousehold, getHouseholdByWalletAddress };
 }

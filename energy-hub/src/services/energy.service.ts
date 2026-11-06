@@ -4,7 +4,7 @@ import { currentEpoch, computeClaimId } from '../utils/claim';
 import { resolveHouseholdIdToAddress } from '../repositories/wallet.repository';
 import { minAttestorContractHttp } from '../repositories/blockchain.repository';
 import { setNetEnergy, savePendingClaim, publishProductionClaim, markStepSeen, touchStep } from '../repositories/redis.repository';
-import { queryHouseholdEnergy, writeConsumption, writeUnattestedResidual } from '../repositories/influx.repository';
+import { queryHouseholdEnergy, queryHouseholdTotals, writeConsumption, writeUnattestedResidual } from '../repositories/influx.repository';
 import { sendEnergyUpdate } from '../sockets';
 import { finalizeClaim } from './claim.service';
 import { STEP_SECONDS, CLAIM_EXPIRY_MS, toStepTs } from '../config/timing';
@@ -91,6 +91,9 @@ async function submitProductionClaim(update: EnergyUpdate, stepTs: number) {
 
 
 export const getHouseholdHistory = (householdId: string, from: string) => queryHouseholdEnergy(householdId, from);
+
+export const getHouseholdTotals = (householdId: string, start: Date, stop: Date) =>
+	queryHouseholdTotals(householdId, start, stop);
 
 
 // Does not depend on events: polls the chain over HTTP and executes the claim once approved.

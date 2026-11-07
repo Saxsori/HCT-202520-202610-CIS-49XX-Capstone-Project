@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue';
 import { Contract, JsonRpcProvider, formatUnits } from 'ethers';
 import contractAddresses from '@/contracts/contract-address.json'; // written by scripts/deploy.ts
+import { useHouseholdWalletLink } from './useHouseholdWalletLink';
 
 // Only the event we need (EnergySettlement.sol). from/to are indexed,
 // so the node can filter by household address for us.
@@ -11,7 +12,8 @@ const SETTLEMENT_ABI = [
 export interface TransferRow {
   id: string;                  // txHash + log index (unique key for v-for)
   type: 'Sent' | 'Received';
-  counterparty: string;        // the other household's address
+  counterparty: string;        // the receiver household's wallet address
+  householdId: string | null;  // the sender household's ID, null if not registered
   amount: number;              // energy tokens
   payment: number;             // payment tokens (total paid for this match)
   timestamp: number;           // unix ms
@@ -20,9 +22,24 @@ export interface TransferRow {
 }
 
 export function useTransferHistory() {
+  const { getHouseholdByWalletAddress } = useHouseholdWalletLink();
+
   const transfers = ref<TransferRow[]>([]);
   const loading = ref(false);
   const error = ref<string | null>(null);
+
+  // Resolve each unique counterparty address once; null if unknown or the lookup fails
+  async function resolveHouseholds(addresses: string[]) {
+    const unique = [...new Set(addresses)];
+    const ids = await Promise.all(
+      unique.map(addr =>
+        getHouseholdByWalletAddress(addr)
+          .then(id => (id ? String(id) : null))
+          .catch(() => null),
+      ),
+    );
+    return new Map(unique.map((addr, i) => [addr, ids[i]]));
+  }
 
   async function loadTransfers(walletAddress: string) {
     if (!walletAddress) return;
@@ -56,6 +73,7 @@ export function useTransferHistory() {
           id,
           type: isSent ? 'Sent' : 'Received',
           counterparty: isSent ? e.args.to : e.args.from,
+          householdId: null, // filled in below
           amount: Number(formatUnits(e.args.amount, 18)),
           payment: Number(formatUnits(e.args.price, 18)), // "price" in the event is the total payment
           timestamp: ms,
@@ -66,7 +84,13 @@ export function useTransferHistory() {
         });
       }
 
-      // 3) Newest first
+      // 3) Look up the household ID for each counterparty
+      const households = await resolveHouseholds(rows.map(r => r.counterparty));
+      for (const r of rows) {
+        r.householdId = households.get(r.counterparty) ?? null;
+      }
+
+      // 4) Newest first
       transfers.value = rows.sort((a, b) => b.timestamp - a.timestamp);
     } catch (err: any) {
       console.error('Failed to load transfer history', err);

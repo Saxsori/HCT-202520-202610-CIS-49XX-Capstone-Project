@@ -1,11 +1,11 @@
 <template>
   <ion-card>
     <ion-card-content>
-      <p class="eyebrow">TRANSFER ANALYTICS</p>
+      <p class="eyebrow">LIVE TRANSACTIONS</p>
 
       <div class="analytics-header">
         <div>
-          <p class="analytics-label">TODAY'S TRANSACTIONS</p>
+          
           <p class="analytics-big">{{ transactions.length }}</p>
         </div>
         <div class="analytics-right">
@@ -22,7 +22,7 @@
         <p v-if="error" class="error-message">Error: {{ error }}</p>
       </div>
 
-      <div v-else class="tx-list">
+      <div v-else class="tx-list tx-scroll">
         <div
           class="tx-item"
           v-for="tx in transactions"
@@ -98,4 +98,6 @@ onMounted(() => {
 .tx-bar-wrap { width: 80px; height: 3px; background: var(--ion-border-color); border-radius: 2px; overflow: hidden; }
 .tx-bar    { height: 100%; background: var(--ion-color-primary); border-radius: 2px; transition: width 0.6s ease; }
 .tx-badge  { font-size: 8px; letter-spacing: 0.5px; }
+.tx-scroll { max-height: 320px; overflow-y: auto; padding-right: 4px; -webkit-overflow-scrolling: touch; }
+.tx-scroll { overscroll-behavior: contain; }
 </style>

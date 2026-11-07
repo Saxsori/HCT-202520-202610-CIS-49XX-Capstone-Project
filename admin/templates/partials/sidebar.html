@@ -2,7 +2,8 @@
   <div class="nav-section-label">Overview</div>
   <a href="/systemDashboard" class="nav-link">
     <div class="nav-item {% if active_nav == 'dashboard' %}active{% endif %}">
-      <span class="ni">⊞</span> Dashboard <span class="nav-badge">28</span>
+      <span class="ni">⊞</span> Dashboard
+	   <!-- <span class="nav-badge">28</span> -->
     </div>
   </a>
 
@@ -11,7 +12,12 @@
 	  <span class="ni">∑</span> Metrics
 	</div>
   </a>
-
+  
+  <a href="/settlements" class="nav-link">
+    <div class="nav-item {% if active_nav == 'settlements' %}active{% endif %}">
+      <span class="ni">⇄</span> Settlements &amp; Trades
+    </div>
+  </a>
   <div class="nav-section-label">Management</div>
   <a href="/manageHousehold" class="nav-link">
     <div class="nav-item {% if active_nav == 'households' %}active{% endif %}">

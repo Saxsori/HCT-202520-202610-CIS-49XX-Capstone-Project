@@ -1,0 +1,145 @@
+{% extends "layout_admin.html" %}
+
+{% block title %}Settlements & Trades{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/settlements.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='css/manage.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set d = view.data %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title">Settlements &amp; Trades</div>
+    <div class="page-sub">
+      {{ view.range_label }}{% if view.household %} · {{ view.household_name or view.household }} ({{ view.household }}){% endif %}
+      {% if d %} · {{ d.transactions.total }} transactions{% endif %}
+    </div>
+  </div>
+</div>
+
+{% if view.error %}<div class="banner-error">{{ view.error }}</div>{% endif %}
+{% for n in view.notices %}<div class="banner-warn">{{ n }}</div>{% endfor %}
+
+<form class="filters" method="get" action="/settlements">
+  <select name="range" id="range-select">
+    {% for value, label in [('today','Today'),('7d','Last 7 days'),('30d','Last 30 days'),('month','This month'),('year','This year'),('custom','Custom…')] %}
+    <option value="{{ value }}" {{ 'selected' if view.range_key == value }}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <input class="custom-only" type="datetime-local" name="start" value="{{ view.start_input }}">
+  <input class="custom-only" type="datetime-local" name="end" value="{{ view.end_input }}">
+  <input class="search" name="household" list="hh-options" value="{{ view.household or '' }}"
+         placeholder="Household ID or name...">
+  <datalist id="hh-options">
+    {% for h in view.households %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}
+  </datalist>
+  <button class="btn primary" type="submit">Apply</button>
+  {% if view.household %}<a class="btn" href="{{ url_with(household=None, page=None) }}">Clear household</a>{% endif %}
+</form>
+
+{% if d %}
+<div class="summary-grid">
+  <div class="card"><div class="card-label">Energy traded</div>
+    <div class="card-value">{{ d.summary.energy_kwh }} kWh</div>
+    <div class="card-sub">largest trade {{ d.summary.largest_trade_kwh }} kWh</div></div>
+  <div class="card"><div class="card-label">Value settled</div>
+    <div class="card-value">{{ d.summary.value_settled }}</div>
+    <div class="card-sub">avg {{ d.summary.avg_price }} per kWh</div></div>
+  <div class="card"><div class="card-label">Transactions</div>
+    <div class="card-value">{{ d.summary.transactions }}</div></div>
+  <div class="card"><div class="card-label">Local share</div>
+    <div class="card-value">{{ d.grid.local_share_pct }}%</div>
+    <div class="card-sub">of needed energy matched P2P, not imported</div></div>
+</div>
+
+{% set hs = d.summary.household %}
+{% if hs %}
+<div class="summary-grid">
+  <div class="card"><div class="card-label">Sold</div>
+    <div class="card-value">{{ hs.sold_kwh }} kWh</div>
+    <div class="card-sub">{{ hs.sold_count }} trades · earned {{ hs.earned }}</div></div>
+  <div class="card"><div class="card-label">Bought</div>
+    <div class="card-value">{{ hs.bought_kwh }} kWh</div>
+    <div class="card-sub">{{ hs.bought_count }} trades · spent {{ hs.spent }}</div></div>
+  <div class="card"><div class="card-label">Net position</div>
+    <div class="card-value">{{ '+' if hs.net > 0 }}{{ hs.net }}</div>
+    <div class="card-sub">earned minus spent</div></div>
+</div>
+{% endif %}
+
+<div class="summary-grid">
+  <div class="card"><div class="card-label">Imported from grid</div><div class="card-value">{{ d.grid.import_kwh }} kWh</div></div>
+  <div class="card"><div class="card-label">Exported to grid</div><div class="card-value">{{ d.grid.export_kwh }} kWh</div></div>
+  <div class="card"><div class="card-label">Curtailed</div><div class="card-value">{{ d.grid.curtail_kwh }} kWh</div>
+    <div class="card-sub">generation nobody could use</div></div>
+</div>
+
+{% if not view.household %}
+<div class="two-col">
+  <div class="card"><div class="card-label">Top sellers</div>
+    <ol class="top-list">
+      {% for t in d.top_sellers %}<li><a href="{{ url_with(household=t.household_id, page=None) }}">{{ t.household_id }}</a> <span>{{ t.kwh }} kWh</span></li>
+      {% else %}<li class="muted">No trades</li>{% endfor %}
+    </ol></div>
+  <div class="card"><div class="card-label">Top buyers</div>
+    <ol class="top-list">
+      {% for t in d.top_buyers %}<li><a href="{{ url_with(household=t.household_id, page=None) }}">{{ t.household_id }}</a> <span>{{ t.kwh }} kWh</span></li>
+      {% else %}<li class="muted">No trades</li>{% endfor %}
+    </ol></div>
+</div>
+{% endif %}
+
+<div class="two-col">
+  <div class="card"><div class="card-label">P2P energy ({{ 'sold vs bought' if view.household else 'traded' }})</div>
+    <div class="chart-box"><canvas id="trade-chart"></canvas></div></div>
+  <div class="card"><div class="card-label">Grid residual (not traded P2P)</div>
+    <div class="chart-box"><canvas id="grid-chart"></canvas></div></div>
+</div>
+<script id="chart-data" type="application/json">{{ view.chart.model_dump()|tojson }}</script>
+
+<table class="hh-table">
+  <thead><tr>
+    <th>Time</th><th>Seller</th><th>Buyer</th>{% if view.household %}<th>Role</th>{% endif %}
+    <th>Energy</th><th>Price</th><th>Payment</th><th>Tx</th>
+  </tr></thead>
+  <tbody>
+    {% for t in view.rows %}
+    <tr>
+      <td>{{ t.time.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td><a href="{{ url_with(household=t.seller_id, page=None) }}">{{ t.seller_name }}</a><div class="cell-sub">{{ t.seller_id }}</div></td>
+      <td><a href="{{ url_with(household=t.buyer_id, page=None) }}">{{ t.buyer_name }}</a><div class="cell-sub">{{ t.buyer_id }}</div></td>
+      {% if view.household %}<td><span class="badge role-{{ t.role }}">{{ t.role }}</span></td>{% endif %}
+      <td>{{ t.amount_kwh }} kWh</td>
+      <td>{{ t.unit_price }}</td>
+      <td>{{ t.payment }}</td>
+      <td>{% if t.tx_hash %}<code title="{{ t.tx_hash }}">{{ t.tx_hash[:10] }}…</code>{% else %}—{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="{{ 8 if view.household else 7 }}">No transactions in this period.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% set p = d.transactions.page %}
+{% set total = d.transactions.total_pages %}
+{% if total > 1 %}
+<nav class="pagination">
+  <a class="page-link {{ 'disabled' if p <= 1 }}" href="{{ url_with(page=p - 1) }}">‹ Prev</a>
+  {% if p > 3 %}<a class="page-link" href="{{ url_with(page=1) }}">1</a><span class="muted">…</span>{% endif %}
+  {% for n in range([1, p - 2]|max, [total, p + 2]|min + 1) %}
+  <a class="page-link {{ 'active' if n == p }}" href="{{ url_with(page=n) }}">{{ n }}</a>
+  {% endfor %}
+  {% if p < total - 2 %}<span class="muted">…</span><a class="page-link" href="{{ url_with(page=total) }}">{{ total }}</a>{% endif %}
+  <a class="page-link {{ 'disabled' if p >= total }}" href="{{ url_with(page=p + 1) }}">Next ›</a>
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="{{ url_for('static', path='js/settlements.js') }}"></script>
+{% endblock %}

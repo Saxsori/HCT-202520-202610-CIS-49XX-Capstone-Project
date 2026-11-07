@@ -1,9 +1,9 @@
 from datetime import datetime
 from enum import Enum
 from typing import List, Literal, Optional
-
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
+ 
 
 
 class Period(str, Enum):
@@ -96,6 +96,27 @@ class HouseholdPoint(BaseModel):
     group: Literal["prosumer", "consumer", "other"]
 
 
+class CommunityPoint(_CamelModel):
+    time: datetime
+    generation_kwh: float
+    consumption_kwh: float
+    traded_kwh: float
+
+
+class EnergyOverview(_CamelModel):
+    households: List[EnergyStats]
+    summary: EnergySummary
+    bucket: str
+    series: List[CommunityPoint]
+
+
+class CommunityChart(BaseModel):
+    labels: List[str]
+    generation: List[float]
+    consumption: List[float]
+    traded: List[float]
+
+
 class HouseholdOverview(BaseModel):
 	period: Period
 	period_label: str
@@ -107,3 +128,4 @@ class HouseholdOverview(BaseModel):
 	error: Optional[str] = None
 	reporting_pct: float = 0.0
 	scatter: List[HouseholdPoint] = []
+	community: Optional[CommunityChart] = None

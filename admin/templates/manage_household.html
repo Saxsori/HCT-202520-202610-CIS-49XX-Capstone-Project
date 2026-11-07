@@ -80,6 +80,13 @@
 </div>
 <script id="scatter-data" type="application/json">{{ overview.model_dump(mode='json')['scatter']|tojson }}</script>
 
+<div class="card chart-card">
+  <div class="card-label">Community supply vs demand</div>
+  <div class="card-sub">Green above red = surplus · red above green = shortage · bars = energy matched P2P</div>
+  <div class="chart-box tall"><canvas id="community-chart"></canvas></div>
+</div>
+<script id="community-data" type="application/json">{{ (overview.community.model_dump(mode='json') if overview.community else none)|tojson }}</script>
+
 <div class="toolbar">
   <div class="search-wrap">
     <span class="search-icon"><!-- your svg --></span>

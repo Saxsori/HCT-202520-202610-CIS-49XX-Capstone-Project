@@ -16,8 +16,8 @@ export type Role = 'any' | 'seller' | 'buyer';
 
 export interface SettlementTotals { count: number; amount: number; payment: number; maxAmount: number }
 
-const run = <T = any>(q: string) => queryApi.collectRows<T>(HEAD + q);
-const range = (start: Date, stop: Date) => `|> range(start: ${start.toISOString()}, stop: ${stop.toISOString()})`;
+export const run = <T = any>(q: string) => queryApi.collectRows<T>(HEAD + q);
+export const range = (start: Date, stop: Date) => `|> range(start: ${start.toISOString()}, stop: ${stop.toISOString()})`;
 
 // household ids end up inside Flux, so they are validated here as well as in the controller
 function assertHousehold(id?: string) {

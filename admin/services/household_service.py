@@ -9,7 +9,7 @@ from schemas.household import (
     EnergyOverview, EnergyStats, Highlight, HouseholdOverview, HouseholdRow,
     OverviewSummary, Period, SilentEntry, Status,
 )
-from schemas.household import HouseholdPoint
+from schemas.household import HouseholdPoint, CommunityChart
 
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,7 @@ PERIOD_LABELS = {
     Period.TOTAL: "All time",
 }
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+BUCKET_FORMATS = {"1h": "%d %b %H:%M", "1d": "%d %b", "1mo": "%b %Y"}
 
 
 class HouseholdService:
@@ -65,6 +66,7 @@ class HouseholdService:
             silent_count=sum(1 for r in registered if r.status in ("silent", "never")),
             error=error,
             scatter=self._scatter(rows),
+			community=self._community_chart(energy) if energy else None,
         )
 
 	# time window
@@ -151,3 +153,12 @@ class HouseholdService:
             for r in rows
             if r.stats and (r.stats.consumed_kwh > 0 or r.stats.generated_kwh > 0)
         ]
+
+    def _community_chart(self, energy: EnergyOverview) -> CommunityChart:
+        fmt = BUCKET_FORMATS.get(energy.bucket, "%d %b %H:%M")
+        return CommunityChart(
+            labels=[p.time.astimezone(self.tz).strftime(fmt) for p in energy.series],
+            generation=[p.generation_kwh for p in energy.series],
+            consumption=[p.consumption_kwh for p in energy.series],
+            traded=[p.traded_kwh for p in energy.series],
+        )

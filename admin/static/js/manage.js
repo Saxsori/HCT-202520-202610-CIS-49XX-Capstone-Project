@@ -40,3 +40,36 @@ function initScatter() {
 	});
 }
 initScatter();
+
+function initCommunity() {
+	const el = document.getElementById('community-data');
+	const canvas = document.getElementById('community-chart');
+	if (!el || !canvas || !window.Chart) return;
+	const d = JSON.parse(el.textContent);
+	if (!d || !d.labels.length) return;
+	const grid = { color: 'rgba(128,128,128,.15)' };
+
+	new Chart(canvas, {
+		type: 'line',
+		data: {
+			labels: d.labels,
+			datasets: [
+				{ type: 'bar', label: 'P2P traded', data: d.traded, backgroundColor: 'rgba(37,99,235,.35)', order: 3 },
+				{ label: 'Generation', data: d.generation, borderColor: '#16a34a', backgroundColor: 'rgba(22,163,74,.15)',
+				fill: true, tension: 0.25, pointRadius: 2, order: 2 },
+				{ label: 'Consumption', data: d.consumption, borderColor: '#dc2626', backgroundColor: '#dc2626',
+				tension: 0.25, pointRadius: 2, order: 1 },
+			],
+		},
+		options: {
+			responsive: true, maintainAspectRatio: false,
+			interaction: { mode: 'index', intersect: false },
+			plugins: { legend: { position: 'bottom' } },
+			scales: {
+				x: { ticks: { maxRotation: 0, autoSkip: true }, grid },
+				y: { beginAtZero: true, title: { display: true, text: 'kWh' }, grid },
+			},
+		},
+	});
+}
+initCommunity();

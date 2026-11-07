@@ -124,7 +124,7 @@ const round = (n: number, d = 3) => Number(n.toFixed(d));
 const num = (v: unknown) => Number(v ?? 0);
 
 // keep charts readable: ~24-48 points for a day, ~30 for a month, ~12 for a year
-function pickBucket(start: Date, stop: Date): '1h' | '1d' | '1mo' {
+export function pickBucket(start: Date, stop: Date): '1h' | '1d' | '1mo' {
 	const hours = (stop.getTime() - start.getTime()) / 36e5;
 	if (hours <= 48) return '1h';
 	if (hours <= 24 * 45) return '1d';

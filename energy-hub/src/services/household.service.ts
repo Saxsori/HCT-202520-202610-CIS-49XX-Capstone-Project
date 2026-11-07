@@ -1,18 +1,27 @@
-import { queryHouseholdsOverview } from '../repositories/household.repository';
-import { queryGridTotals, querySettlementTotals } from '../repositories/settlement.repository';
+import { queryHouseholdsOverview, queryCommunitySeries } from '../repositories/household.repository';
+import { queryGridTotals, querySettlementTotals, querySettlementSeries } from '../repositories/settlement.repository';
+import { pickBucket } from './settlement.service';
 
 
+const DAY_MS = 864e5;
+const num = (v: unknown) => Number(v ?? 0);
 const round = (n: number, d = 3) => Number(n.toFixed(d));
 const pct = (a: number, b: number) => (b > 0 ? round((a / b) * 100, 1) : 0);
 
 export async function getHouseholdsOverview(start: Date, stop: Date) {
 
-	const [rows, grid, p2p] = await Promise.all([
+	const seriesStart = new Date(Math.max(start.getTime(), stop.getTime() - 366 * DAY_MS));
+	const every = pickBucket(seriesStart, stop);
+
+	const [rows, grid, p2p, energySeries, tradedSeries] = await Promise.all([
 		queryHouseholdsOverview(start, stop),
 		queryGridTotals(start, stop),
 		querySettlementTotals(start, stop),
+		queryCommunitySeries(seriesStart, stop, every),
+		querySettlementSeries(seriesStart, stop, every),
 	]);
 
+	const traded = new Map(tradedSeries.map(r => [r._time, num(r.all)]));
 
 	const households = rows.map(r => ({
 		householdId: r.householdId,
@@ -49,7 +58,6 @@ export async function getHouseholdsOverview(start: Date, stop: Date) {
 			highConsumptionThresholdKwh: round(threshold),
 			highConsumption,
 			topProducer,
-			// new
 			tradedKwh: round(p2p.amount),
 			gridImportKwh: round(grid.import),
 			curtailKwh: round(grid.curtail),
@@ -57,5 +65,12 @@ export async function getHouseholdsOverview(start: Date, stop: Date) {
 			localSharePct: pct(p2p.amount, p2p.amount + grid.import),               // P2P ÷ (P2P + imported)
 			curtailmentRatePct: pct(grid.curtail, totalGenerated),
 		},
+		bucket: every,
+		series: energySeries.map((r: any) => ({
+			time: r._time,
+			generationKwh: round(num(r.generation)),
+			consumptionKwh: round(num(r.consumption)),
+			tradedKwh: round(traded.get(r._time) ?? 0),
+		})),
 	};
 }

@@ -1,6 +1,8 @@
 import { flux, fluxDateTime, fluxString } from '@influxdata/influxdb-client';
 import { queryApi } from './influx.repository';
 import { env } from '../config/env';
+import { run, range } from './settlement.repository';
+
 
 const bucket = env.influxDbBucket;
 
@@ -46,4 +48,14 @@ export async function queryHouseholdsOverview(start: Date, stop: Date): Promise<
 			lastSeen: l._time,
 		};
 	});
+}
+
+export function queryCommunitySeries(start: Date, stop: Date, every: string) {
+	return run<{ _time: string; consumption?: number | null; generation?: number | null }>(`
+		from(bucket: "${bucket}")
+			${range(start, stop)}
+			|> filter(fn: (r) => r._measurement == "energy" and (r._field == "consumption" or r._field == "generation"))
+			|> group(columns: ["_field"])
+			|> aggregateWindow(every: ${every}, fn: sum, createEmpty: true, timeSrc: "_start")
+			|> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")`);
 }

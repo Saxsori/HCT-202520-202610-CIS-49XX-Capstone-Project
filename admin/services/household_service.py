@@ -1,17 +1,16 @@
-import logging
+import logging, httpx
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Tuple, List
 from zoneinfo import ZoneInfo
-
-import httpx
 from pydantic import ValidationError
-
 import data.models as models
 from data.repositories.user_repository import UserRepository
 from schemas.household import (
     EnergyOverview, EnergyStats, Highlight, HouseholdOverview, HouseholdRow,
     OverviewSummary, Period, SilentEntry, Status,
 )
+from schemas.household import HouseholdPoint
+
 
 logger = logging.getLogger(__name__)
 
@@ -54,15 +53,18 @@ class HouseholdService:
 
         registered = [r for r in rows if r.registered]
         names = {r.id: r.name for r in rows}
+        active = sum(1 for r in registered if r.status == "active")
         return HouseholdOverview(
             period=period,
             period_label=PERIOD_LABELS[period],
             rows=rows,
             summary=self._build_summary(energy, names, registered) if energy else None,
             registered_count=len(users),
-            active_count=sum(1 for r in registered if r.status == "active"),
+            active_count=active,
+            reporting_pct=round(active / len(users) * 100, 1) if users else 0.0,
             silent_count=sum(1 for r in registered if r.status in ("silent", "never")),
             error=error,
+            scatter=self._scatter(rows),
         )
 
 	# time window
@@ -130,4 +132,22 @@ class HouseholdService:
             total_consumed_kwh=s.total_consumed_kwh,
             total_generated_kwh=s.total_generated_kwh,
             silent=silent,
+            traded_kwh=s.traded_kwh,
+            grid_import_kwh=s.grid_import_kwh,
+            curtail_kwh=s.curtail_kwh,
+            community_self_sufficiency_pct=s.community_self_sufficiency_pct,
+            local_share_pct=s.local_share_pct,
+            curtailment_rate_pct=s.curtailment_rate_pct,
         )
+
+    @staticmethod
+    def _scatter(rows: List[HouseholdRow]) -> List[HouseholdPoint]:
+        """One dot per household that actually moved energy in the period."""
+        return [
+            HouseholdPoint(
+                x=r.stats.consumed_kwh, y=r.stats.generated_kwh, id=r.id, name=r.name,
+                group=r.type if r.registered and r.type in ("prosumer", "consumer") else "other",
+            )
+            for r in rows
+            if r.stats and (r.stats.consumed_kwh > 0 or r.stats.generated_kwh > 0)
+        ]

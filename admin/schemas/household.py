@@ -31,11 +31,17 @@ class EnergyStats(_CamelModel):
 
 
 class EnergySummary(_CamelModel):
-    total_consumed_kwh: float
-    total_generated_kwh: float
-    high_consumption_threshold_kwh: float
-    high_consumption: List[EnergyStats]
-    top_producer: Optional[EnergyStats] = None
+	total_consumed_kwh: float
+	total_generated_kwh: float
+	high_consumption_threshold_kwh: float
+	high_consumption: List[EnergyStats]
+	top_producer: Optional[EnergyStats] = None
+	traded_kwh: float
+	grid_import_kwh: float
+	curtail_kwh: float
+	community_self_sufficiency_pct: float
+	local_share_pct: float
+	curtailment_rate_pct: float
 
 
 class EnergyOverview(_CamelModel):
@@ -68,20 +74,36 @@ class SilentEntry(BaseModel):
 
 
 class OverviewSummary(BaseModel):
-    top_producer: Optional[Highlight] = None
-    high_consumption: List[Highlight] = []
-    high_consumption_threshold_kwh: float
-    total_consumed_kwh: float
-    total_generated_kwh: float
-    silent: List[SilentEntry] = []
+	top_producer: Optional[Highlight] = None
+	high_consumption: List[Highlight] = []
+	high_consumption_threshold_kwh: float
+	total_consumed_kwh: float
+	total_generated_kwh: float
+	silent: List[SilentEntry] = []
+	traded_kwh: float
+	grid_import_kwh: float
+	curtail_kwh: float
+	community_self_sufficiency_pct: float
+	local_share_pct: float
+	curtailment_rate_pct: float	
+
+
+class HouseholdPoint(BaseModel):
+    x: float # consumed kWh
+    y: float # generated kWh
+    id: str
+    name: str
+    group: Literal["prosumer", "consumer", "other"]
 
 
 class HouseholdOverview(BaseModel):
-    period: Period
-    period_label: str
-    rows: List[HouseholdRow]
-    summary: Optional[OverviewSummary] = None
-    registered_count: int
-    active_count: int
-    silent_count: int
-    error: Optional[str] = None
+	period: Period
+	period_label: str
+	rows: List[HouseholdRow]
+	summary: Optional[OverviewSummary] = None
+	registered_count: int
+	active_count: int
+	silent_count: int
+	error: Optional[str] = None
+	reporting_pct: float = 0.0
+	scatter: List[HouseholdPoint] = []

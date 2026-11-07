@@ -1,31 +1,42 @@
-(() => {
-	const search = document.getElementById('hh-search');
-	const rows = [...document.querySelectorAll('#hh-rows tr[data-search]')];
-	const empty = document.getElementById('hh-empty');
-	const state = { type: 'all', status: 'all' };
+function initScatter() {
+	const el = document.getElementById('scatter-data');
+	const canvas = document.getElementById('scatter-chart');
+	if (!el || !canvas || !window.Chart) return;
+	const points = JSON.parse(el.textContent);
+	if (!points.length) return;
 
-	function apply() {
-	const q = search.value.trim().toLowerCase();
-	let visible = 0;
-	for (const tr of rows) {
-		const show =
-		(state.type === 'all' || tr.dataset.type === state.type) &&
-		(state.status === 'all' || tr.dataset.status === state.status) &&
-		tr.dataset.search.includes(q);
-		tr.hidden = !show;
-		if (show) visible++;
-	}
-	empty.hidden = visible > 0 || rows.length === 0;
-	}
+	const colors = { prosumer: '#16a34a', consumer: '#2563eb', other: '#9ca3af' };
+	const names  = { prosumer: 'Prosumer', consumer: 'Consumer', other: 'Unregistered' };
+	const max = Math.max(...points.map(p => Math.max(p.x, p.y))) * 1.05;
+	const grid = { color: 'rgba(128,128,128,.15)' };
 
-	search.addEventListener('input', apply);
-	document.querySelectorAll('.chips[data-filter]').forEach(group => {
-		group.addEventListener('click', e => {
-			const btn = e.target.closest('.chip');
-			if (!btn) return;
-			state[group.dataset.filter] = btn.dataset.value;
-			group.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === btn));
-			apply();
-		});
+	const datasets = ['prosumer', 'consumer', 'other']
+		.map(g => ({ label: names[g], data: points.filter(p => p.group === g),
+					backgroundColor: colors[g], pointRadius: 5, pointHoverRadius: 8 }))
+		.filter(ds => ds.data.length);
+
+	// y = x reference line: on it, a household generates exactly what it consumes
+	datasets.push({ type: 'line', label: 'Self-sufficient (y = x)',
+					data: [{ x: 0, y: 0 }, { x: max, y: max }],
+					borderColor: 'rgba(128,128,128,.8)', borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 });
+
+	new Chart(canvas, {
+		type: 'scatter',
+		data: { datasets },
+		options: {
+			responsive: true, maintainAspectRatio: false,
+			plugins: {
+				legend: { position: 'bottom' },
+				tooltip: {
+				filter: item => item.raw.name,    // no tooltip on the reference line
+				callbacks: { label: c => `${c.raw.name} (${c.raw.id}): used ${c.raw.x} kWh, generated ${c.raw.y} kWh` },
+				},
+			},
+			scales: {
+				x: { beginAtZero: true, max, title: { display: true, text: 'Consumption (kWh)' }, grid },
+				y: { beginAtZero: true, max, title: { display: true, text: 'Generation (kWh)' }, grid },
+			},
+		},
 	});
-})();
+}
+initScatter();

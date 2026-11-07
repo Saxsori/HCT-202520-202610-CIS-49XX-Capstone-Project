@@ -34,3 +34,6 @@
 .badge.status-active { color: #16a34a; border-color: #16a34a; }
 .badge.status-silent, .badge.status-never { color: #d97706; border-color: #d97706; }
 .badge.status-unknown { color: var(--muted-light); }
+.chart-box { position: relative; height: 240px; margin-top: 8px; }
+.chart-box.tall { height: 360px; }
+.chart-card { margin: 16px 0; }

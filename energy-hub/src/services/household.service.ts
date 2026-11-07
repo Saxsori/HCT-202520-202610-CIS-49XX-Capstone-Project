@@ -1,9 +1,18 @@
 import { queryHouseholdsOverview } from '../repositories/household.repository';
+import { queryGridTotals, querySettlementTotals } from '../repositories/settlement.repository';
+
 
 const round = (n: number, d = 3) => Number(n.toFixed(d));
+const pct = (a: number, b: number) => (b > 0 ? round((a / b) * 100, 1) : 0);
 
 export async function getHouseholdsOverview(start: Date, stop: Date) {
-	const rows = await queryHouseholdsOverview(start, stop);
+
+	const [rows, grid, p2p] = await Promise.all([
+		queryHouseholdsOverview(start, stop),
+		queryGridTotals(start, stop),
+		querySettlementTotals(start, stop),
+	]);
+
 
 	const households = rows.map(r => ({
 		householdId: r.householdId,
@@ -29,14 +38,24 @@ export async function getHouseholdsOverview(start: Date, stop: Date) {
 	const topProducer = households.reduce<typeof households[number] | null>(
 		(best, h) => (h.generatedKwh > (best?.generatedKwh ?? 0) ? h : best), null);
 
+	const totalConsumed = households.reduce((a, h) => a + h.consumedKwh, 0);
+	const totalGenerated = households.reduce((a, h) => a + h.generatedKwh, 0);
+
 	return {
 		households,
 		summary: {
-			totalConsumedKwh: round(households.reduce((a, h) => a + h.consumedKwh, 0)),
-			totalGeneratedKwh: round(households.reduce((a, h) => a + h.generatedKwh, 0)),
+			totalConsumedKwh: round(totalConsumed),
+			totalGeneratedKwh: round(totalGenerated),
 			highConsumptionThresholdKwh: round(threshold),
 			highConsumption,
 			topProducer,
+			// new
+			tradedKwh: round(p2p.amount),
+			gridImportKwh: round(grid.import),
+			curtailKwh: round(grid.curtail),
+			communitySelfSufficiencyPct: pct(totalGenerated, totalConsumed),        // can exceed 100 = net exporter
+			localSharePct: pct(p2p.amount, p2p.amount + grid.import),               // P2P ÷ (P2P + imported)
+			curtailmentRatePct: pct(grid.curtail, totalGenerated),
 		},
 	};
 }

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="hasForecast">
+  <!-- <div v-if="hasForecast">
     <p class="section-label">FORECAST BREAKDOWN</p>
 
     <ion-card>
@@ -31,10 +31,10 @@
         </ion-item>
       </ion-list>
     </ion-card>
-  </div>
+  </div> -->
 </template>
 
-<script setup lang="ts">
+<!-- <script setup lang="ts">
 import { computed } from 'vue';
 import { IonCard, IonList, IonItem, IonLabel, IonBadge } from '@ionic/vue';
 import { useEnergyForecast } from '@/composables/useEnergyForecast';
@@ -90,4 +90,4 @@ const rows = computed(() =>
 .text-right { text-align: right; }
 .now-tag { font-size: 9px; margin-left: 6px; }
 ion-item.is-now { --background: rgba(var(--ion-color-primary-rgb), 0.06); }
-</style>
+</style> --> 

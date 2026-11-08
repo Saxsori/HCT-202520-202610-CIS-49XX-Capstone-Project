@@ -8,8 +8,8 @@
       <div v-if="summaryCards.length" class="summary-grid">
         <div v-for="c in summaryCards" :key="c.label" :class="c.cls">
           <small>{{ c.label }}</small>
-          <strong>{{ formatPrice(c.hour.price) }}</strong>
-          <small>AED · {{ hourLabel(c.hour.time) }}</small>
+          <strong>{{ formatPrice(c.hour.price) }}/kWh</strong>
+          <small>Time · {{ hourLabel(c.hour.time) }}</small>
         </div>
       </div>
 
@@ -61,7 +61,7 @@
           <span><i class="legend-color surplus"></i>Energy surplus</span>
           <span><i class="legend-color deficit"></i>Energy deficit</span>
           <span v-if="showPrice">
-            <i class="legend-line price"></i>Estimated price (AED)
+            <i class="legend-line price"></i>Estimated price (AED/kWh)
           </span>
         </div>
       </template>
@@ -304,7 +304,7 @@ const chartOptions = computed<any>(() => {
       tooltip: {
         callbacks: {
           label: (c: any) => c.dataset.yAxisID === 'y1'
-            ? `Price: ${Number(c.parsed.y).toFixed(3)} AED`
+            ? `Price: ${Number(c.parsed.y).toFixed(3)} AED/kWh`
             : `Balance: ${balanceLabel(pricingHours.value[c.dataIndex]?.energy_balance)} kWh`
         }
       },
@@ -347,7 +347,7 @@ const chartOptions = computed<any>(() => {
             maxTicksLimit: 5,
             callback: (v: number) => Number(v).toFixed(3)
           },
-          title: { display: true, text: 'AED', color: '#000000' }
+          title: { display: true, text: 'AED/kWh', color: '#000000' }
         }
       } : {})
     }

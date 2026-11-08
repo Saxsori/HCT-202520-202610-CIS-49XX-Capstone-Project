@@ -15,6 +15,8 @@
         </ion-badge>
       </div>
 
+      
+
       <div v-if="loading && !hours.length" class="status">
         <ion-spinner name="crescent" />
         <p>Preparing your energy forecast...</p>

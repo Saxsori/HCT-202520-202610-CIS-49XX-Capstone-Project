@@ -64,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, onBeforeUnmount } from 'vue'
 import { IonCard, IonCardContent, IonProgressBar } from '@ionic/vue'
 import {
   Chart as ChartJS, Title, Tooltip, Legend, LineElement,
@@ -86,7 +86,21 @@ const {
 } = useEnergyForecast()
 
 const scrollEl = ref<HTMLElement | null>(null)
-const slot = 44
+const containerWidth = ref(0)
+const compact = computed(() => containerWidth.value > 0 && containerWidth.value < 480)
+const slot = computed(() => (compact.value ? 40 : 44))
+
+let ro: ResizeObserver | null = null
+watch(scrollEl, el => {
+  ro?.disconnect()
+  if (!el) return
+  containerWidth.value = el.clientWidth
+  ro = new ResizeObserver(([entry]) => {
+    containerWidth.value = entry.contentRect.width
+  })
+  ro.observe(el)
+}, { flush: 'post' })
+onBeforeUnmount(() => ro?.disconnect())
 
 const periodOptions: { value: ForecastPeriod; label: string }[] = [
   { value: 'today', label: 'Today' },
@@ -135,10 +149,13 @@ const join = computed(() =>
     : -1
 )
 
-const scrollable = computed(() => total.value > 8)
+const scrollable = computed(
+  () => containerWidth.value > 0 && total.value * slot.value > containerWidth.value
+)
 const showLabels = computed(() => total.value <= 14)
+const showPoints = computed(() => total.value > 0 && total.value <= 40)
 const chartWidth = computed(() =>
-  scrollable.value ? `${total.value * slot}px` : '100%'
+  scrollable.value ? `${total.value * slot.value}px` : '100%'
 )
 
 const formatHours = (h: number) =>
@@ -201,12 +218,13 @@ const chartData = computed(() => {
     pointBorderColor: colors,
     pointBackgroundColor: forecast ? bg : colors,
     pointRadius: (ctx: any) =>
-      showLabels.value && (!forecast || ctx.dataIndex !== join.value) ? 3 : 0,
-    fill: {
+      showPoints.value && (!forecast || ctx.dataIndex !== join.value) ? 3 : 0,
+      pointHoverRadius: 5,
+    fill: forecast ?{
       target: 'origin',
       above: `${primary}33`,
       below: `${danger}33`
-    },
+    } : false,
     segment: {
       borderColor: (ctx: any) =>
         (ctx.p0.parsed.y + ctx.p1.parsed.y) / 2 >= 0 ? primary : danger
@@ -241,7 +259,7 @@ const chartOptions = computed(() => {
               : ''
           },
           label: (ctx: any) =>
-            `${ctx.raw > 0 ? '+' : ''}${Number(ctx.raw).toFixed(3)} kWh`
+            `${ctx.raw > 0 ? '+' : ''}${Number(ctx.raw).toFixed(2)} kWh`
         }
       },
       datalabels: {
@@ -254,7 +272,7 @@ const chartOptions = computed(() => {
         color: text,
         font: { size: 9, weight: 600 },
         formatter: (v: number | null) =>
-          v === null ? '' : `${v > 0 ? '+' : ''}${v.toFixed(3)}`
+          v === null ? '' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`
       }
     },
     scales: {
@@ -287,10 +305,10 @@ const chartOptions = computed(() => {
 watch([chartKey, period], async () => {
   await nextTick()
   if (scrollEl.value && scrollable.value) {
-    scrollEl.value.scrollLeft = Math.max(
-      0,
-      firstForecast.value * slot - scrollEl.value.clientWidth / 2
-    )
+   scrollEl.value.scrollLeft = Math.max(
+  0,
+  firstForecast.value * slot.value - scrollEl.value.clientWidth / 2
+  )
   }
 }, { flush: 'post' })
 

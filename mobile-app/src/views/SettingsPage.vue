@@ -1,6 +1,6 @@
 <template>
   <ion-page>
-	<main-header header-title="Profile & Settings" />
+	<main-header header-title="Household Account" />
 
 	<ion-content class="ion-padding">
 		<!-- Profile -->
@@ -25,22 +25,6 @@
 			</ion-card-content>
 		</ion-card>
 
-		<!-- Settings -->
-		<ion-card>
-			<ion-card-content>
-				<p class="eyebrow">SETTINGS</p>
-				<div class="toggle-row" v-for="pref in prefList" :key="pref.key">
-					<span>{{ pref.label }}</span>
-					<ion-toggle
-						color="primary"
-						:checked="prefs[pref.key]"
-						:aria-label="pref.label"
-						@ionChange="setPref(pref.key, $event.detail.checked)"
-					/>
-				</div>
-			</ion-card-content>
-		</ion-card>
-
 		<!-- Account -->
 		<ion-card>
 			<ion-card-content>
@@ -49,9 +33,6 @@
 					<wallet-connect-button />
 					<ion-item button detail router-link="/wallet">
 						<ion-label>Wallet & transactions</ion-label>
-					</ion-item>
-					<ion-item button detail @click="comingSoon">
-						<ion-label>Help & support</ion-label>
 					</ion-item>
 				</ion-list>
 			</ion-card-content>
@@ -95,39 +76,7 @@ const details = computed(() => [
 	{ label: 'Connected households', value: '6' },
 ]);
 
-// Preferences are only stored on this device until there is a backend for them
-type PrefKey = 'transferNotifications' | 'forecastAlerts' | 'communityUpdates';
-const PREFS_STORAGE_KEY = 'settings:prefs';
 
-const prefList: { key: PrefKey; label: string }[] = [
-	{ key: 'transferNotifications', label: 'Energy transfer notifications' },
-	{ key: 'forecastAlerts',        label: 'Daily forecast alerts' },
-	{ key: 'communityUpdates',      label: 'Community updates' },
-];
-
-const prefs = reactive<Record<PrefKey, boolean>>({
-	transferNotifications: true,
-	forecastAlerts: true,
-	communityUpdates: false,
-	...loadPrefs(),
-});
-
-function loadPrefs(): Partial<Record<PrefKey, boolean>> {
-	try {
-		return JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || '{}');
-	} catch {
-		return {};
-	}
-}
-
-function setPref(key: PrefKey, value: boolean) {
-	prefs[key] = value;
-	try {
-		localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
-	} catch {
-		// Storage unavailable, keep the in-memory value only
-	}
-}
 
 async function comingSoon() {
 	(await toastController.create({

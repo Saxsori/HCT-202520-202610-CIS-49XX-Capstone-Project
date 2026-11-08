@@ -68,24 +68,12 @@ const initials = computed(() =>
 	fullName.value.split(' ').map(part => part[0]).join('').slice(0, 2).toUpperCase()
 );
 
-// ? Note: Connected households is hardcoded for now, no API exposes it yet
 const details = computed(() => [
 	{ label: 'Email',                value: user.value?.email || '—' },
 	{ label: 'Location',             value: user.value?.household_location || '—' },
 	{ label: 'Household type',       value: user.value?.household_type || '—' },
-	{ label: 'Connected households', value: '6' },
 ]);
 
-
-
-async function comingSoon() {
-	(await toastController.create({
-		message: 'Coming soon',
-		duration: 1500,
-		position: 'bottom',
-		color: 'medium',
-	})).present();
-}
 
 async function onSignOut() {
 	await logout();

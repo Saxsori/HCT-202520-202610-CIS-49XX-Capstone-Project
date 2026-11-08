@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import { Contract, JsonRpcProvider, formatUnits } from 'ethers';
 import contractAddresses from '@/contracts/contract-address.json'; // written by scripts/deploy.ts
 import { useHouseholdWalletLink } from './useHouseholdWalletLink';
@@ -8,17 +8,17 @@ import { useHouseholdWalletLink } from './useHouseholdWalletLink';
 const SETTLEMENT_ABI = [
   'event MatchSettled(address indexed from, address indexed to, uint256 amount, uint256 price, uint256 timestamp)',
 ];
-
+ 
 export interface TransferRow {
-  id: string;                  // txHash + log index (unique key for v-for)
-  type: 'Sent' | 'Received';
-  counterparty: string;        // the receiver household's wallet address
-  householdId: string | null;  // the sender household's ID, null if not registered
-  amount: number;              // energy tokens
-  payment: number;             // payment tokens (total paid for this match)
-  timestamp: number;           // unix ms
-  label: string;               // e.g. "05 Nov, 14:32"
-  txHash: string;
+	id: string;                  // txHash + log index (unique key for v-for)
+	type: 'Sent' | 'Received';
+	counterparty: string;        // the other household's wallet address
+	householdId: string | null;  // the other household's ID, null if not registered
+	amount: number;              // energy tokens (kWh)
+	payment: number;             // payment tokens (total paid for this match, AED)
+	timestamp: number;           // unix ms
+	label: string;               // e.g. "05 Nov, 14:32"
+	txHash: string;
 }
 
 export function useTransferHistory() {
@@ -100,12 +100,6 @@ export function useTransferHistory() {
     }
   }
 
-  const totalSent = computed(() =>
-    transfers.value.filter((t) => t.type === 'Sent').reduce((s, t) => s + t.amount, 0),
-  );
-  const totalReceived = computed(() =>
-    transfers.value.filter((t) => t.type === 'Received').reduce((s, t) => s + t.amount, 0),
-  );
-
-  return { transfers, loading, error, totalSent, totalReceived, loadTransfers };
+	return { transfers, loading, error, loadTransfers };
 }
+ 

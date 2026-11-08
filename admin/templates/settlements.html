@@ -46,8 +46,8 @@
     <div class="card-value">{{ d.summary.energy_kwh }} kWh</div>
     <div class="card-sub">largest trade {{ d.summary.largest_trade_kwh }} kWh</div></div>
   <div class="card"><div class="card-label">Value settled</div>
-    <div class="card-value">{{ d.summary.value_settled }}</div>
-    <div class="card-sub">avg {{ d.summary.avg_price }} per kWh</div></div>
+    <div class="card-value">{{ d.summary.value_settled }} AED</div>
+    <div class="card-sub">avg {{ d.summary.avg_price }} AED per kWh</div></div>
   <div class="card"><div class="card-label">Transactions</div>
     <div class="card-value">{{ d.summary.transactions }}</div></div>
   <div class="card"><div class="card-label">Local share</div>
@@ -65,7 +65,7 @@
     <div class="card-value">{{ hs.bought_kwh }} kWh</div>
     <div class="card-sub">{{ hs.bought_count }} trades · spent {{ hs.spent }}</div></div>
   <div class="card"><div class="card-label">Net position</div>
-    <div class="card-value">{{ '+' if hs.net > 0 }}{{ hs.net }}</div>
+    <div class="card-value">{{ '+' if hs.net > 0 }}{{ hs.net }} AED</div>
     <div class="card-sub">earned minus spent</div></div>
 </div>
 {% endif %}
@@ -113,8 +113,8 @@
       <td><a href="{{ url_with(household=t.buyer_id, page=None) }}">{{ t.buyer_name }}</a><div class="cell-sub">{{ t.buyer_id }}</div></td>
       {% if view.household %}<td><span class="badge role-{{ t.role }}">{{ t.role }}</span></td>{% endif %}
       <td>{{ t.amount_kwh }} kWh</td>
-      <td>{{ t.unit_price }}</td>
-      <td>{{ t.payment }}</td>
+      <td>{{ t.unit_price }} AED</td>
+      <td>{{ t.payment }} AED</td>
       <td>{% if t.tx_hash %}<code title="{{ t.tx_hash }}">{{ t.tx_hash[:10] }}…</code>{% else %}—{% endif %}</td>
     </tr>
     {% else %}

@@ -50,7 +50,7 @@ ChartJS.register(Title, Tooltip, Legend, LineElement, Filler, CategoryScale, Lin
 
 /* ---------- data source (the composable owns the shared socket and the 5-minute cache) ---------- */
 const { user } = useAuth();
-const householdId = ref(user?.value?.household_id || '');
+const householdId = computed(() => user.value?.household_id || '');
 const { history } = useHouseholdWebSocket(householdId, import.meta.env.VITE_ENERGYHUB_URL!);
 
 const points = history;

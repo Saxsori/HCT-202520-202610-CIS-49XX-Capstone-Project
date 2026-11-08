@@ -133,22 +133,25 @@ const createChannel = (key: string, id: string, serverUrl: string): Channel => {
 	});
  
 	socket.on('energy-update', (data: Partial<EnergyUpdate>) => {
-		const merged = { ...latestData.value, ...data } as EnergyUpdate;
-		const now = Date.now();
- 
-		if (merged.consumption !== undefined && merged.generation !== undefined) {
-			merged.net = merged.generation - merged.consumption;
- 
-			const gen = Number(merged.generation);
-			const cons = Number(merged.consumption);
-			if (Number.isFinite(gen) && Number.isFinite(cons)) {
-				history.value = pruneHistory([...history.value, { t: now, gen, cons }]);
-			}
-		}
- 
-		latestData.value = merged;
-		lastUpdatedAt.value = now;
-		saveCache(id, { latest: merged, at: now, history: history.value });
+	const now = Date.now();
+	const prev = latestData.value;
+
+	const gen = Number(data.generation ?? 0);
+	const cons = Number(data.consumption ?? prev?.consumption ?? 0);
+	if (!Number.isFinite(gen) || !Number.isFinite(cons)) return;
+
+	const merged: EnergyUpdate = {
+		householdId: data.householdId ?? prev?.householdId ?? id,
+		consumption: cons,
+		generation: gen,
+		net: gen - cons,
+		timestamp: data.timestamp ?? now,
+	};
+
+	history.value = pruneHistory([...history.value, { t: now, gen, cons }]);
+	latestData.value = merged;
+	lastUpdatedAt.value = now;
+	saveCache(id, { latest: merged, at: now, history: history.value });
 	});
  
 	// Drop points older than 5 min even when no new data arrives

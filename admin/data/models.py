@@ -16,10 +16,9 @@ class User(Base):
 	email = Column(String, unique=True, index=True, nullable=False)
 	household_type = Column(String, nullable=False)
 	household_location = Column(String, nullable=False)
-	vulnerability_flag = Column(String, nullable=True)
 	created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 	is_active = Column(Boolean, default=True)
-	
+
 	wallets = relationship("Wallet", back_populates="household", cascade="all, delete-orphan")
 	refresh_token = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
 
@@ -42,7 +41,7 @@ class RefreshToken(Base):
 	expires_at = Column(DateTime, nullable=False)
 	revoked = Column(Boolean, default=False)
 	created_at = Column(DateTime, nullable=False, default=datetime.utcnow)	
-	
+
 	user = relationship("User", back_populates="refresh_token")
 
 

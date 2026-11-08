@@ -24,7 +24,6 @@ class UserOut(BaseModel):
     email: str
     household_type: str
     household_location: str
-    vulnerability_flag: Optional[Union[str, List[str]]] = None 
     created_at: datetime
     is_active: bool
 

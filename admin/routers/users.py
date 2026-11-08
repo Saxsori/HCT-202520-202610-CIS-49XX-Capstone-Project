@@ -79,9 +79,8 @@ async def register_form_submit(
             email=email,
             householdLocation=HouseholdLocation,
             householdType=householdType,
-            vulnerabilityFlag=vulnerabilityFlag
         )
-        saved, hid, pin = service.register(user_data, vulnerability_flags=vulnerabilityFlag)
+        saved, hid, pin = service.register(user_data)
     except ValueError as e:
         return templates.TemplateResponse("register.html", {"request": request, "error": str(e)})
  

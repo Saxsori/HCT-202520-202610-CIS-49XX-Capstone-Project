@@ -10,6 +10,29 @@ const { ethers } = await network.connect({
 	network: "docker",
 });
 
+const ADDRESS_FILE = fs.existsSync("/app/outputs")
+	? "/app/outputs/relayer/contract-address.json"
+	: path.join(__dirname, "..", "..", "relayer", "src", "contracts", "contract-address.json");
+
+async function alreadyDeployed(): Promise<boolean> {
+	if (process.env.FORCE_REDEPLOY === "true") return false;
+	if (!fs.existsSync(ADDRESS_FILE)) return false;
+
+	try {
+		const addresses = JSON.parse(fs.readFileSync(ADDRESS_FILE, "utf8"));
+		const names = ["EnergyToken", "PaymentToken", "EnergySettlement", "EnergyMintAttestor"];
+
+		for (const name of names) {
+			const address = addresses[name];
+			if (!address) return false;
+			const code = await ethers.provider.getCode(address);
+			if (code === "0x") return false; // chain was wiped, redeploy
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 async function deployToken() {
 	console.log("🚀 Starting token deployment...");
@@ -96,6 +119,10 @@ async function changeOwnership(tokenAddress: string, mintAttestorAddress: string
 async function main() {
 	console.log("🚀 Starting deployment...");
 
+	if (await alreadyDeployed()) {
+		console.log("[SKIP] Contracts already deployed on this chain, nothing to do.");
+		return;
+	}
 	const tokenAddress = await deployToken();
 	const paymentTokenAddress = await deployPaymentToken();
 	const settlementAddress = await deploySettlement(paymentTokenAddress, tokenAddress);

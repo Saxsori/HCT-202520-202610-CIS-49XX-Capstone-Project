@@ -7,23 +7,141 @@
 {% endblock %}
 
 {% block content %}
+{% set s = overview.summary %}
+
 <div class="page-header">
   <div>
     <div class="page-title">Manage Households</div>
-    <div class="page-sub">47 registered · 44 active</div>
+    <div class="page-sub">
+      {{ overview.registered_count }} registered · {{ overview.active_count }} active ·
+      {{ overview.silent_count }} silent · {{ overview.period_label|lower }}
+    </div>
   </div>
   <div class="page-actions">
     <a href="/registerHousehold" class="btn primary">+ Register a new Household</a>
   </div>
 </div>
 
-<div class="search-wrap">
-  <span class="search-icon">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="11" cy="11" r="8"/>
-      <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-    </svg>
-  </span>
-  <input class="search" type="text" placeholder="Search by name, ID or owner...">
+{% if overview.error %}<div class="banner-error">{{ overview.error }}</div>{% endif %}
+
+<div class="tabs">
+  {% for value, label in [('day', 'Today'), ('month', 'This month'), ('year', 'This year'), ('total', 'All time')] %}
+  <a class="tab {{ 'active' if overview.period.value == value }}" href="?period={{ value }}">{{ label }}</a>
+  {% endfor %}
 </div>
+
+<div class="summary-grid">
+  <div class="card {{ 'card-warn' if overview.silent_count }}">
+    <div class="card-label">Reporting households</div>
+    <div class="card-value">{{ overview.active_count }} / {{ overview.registered_count }}</div>
+    <div class="card-sub">
+      {{ overview.reporting_pct }}% reporting
+      {% if s and s.silent %}· silent: {{ s.silent[:3]|map(attribute='name')|join(', ') }}{% if s.silent|length > 3 %} +{{ s.silent|length - 3 }}{% endif %}{% endif %}
+    </div>
+  </div>
+
+  {% if s %}
+  <div class="card">
+    <div class="card-label">Community self-sufficiency</div>
+    <div class="card-value">{{ s.community_self_sufficiency_pct }}%</div>
+    <div class="card-sub">{{ s.total_generated_kwh }} generated / {{ s.total_consumed_kwh }} consumed kWh</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Local share</div>
+    <div class="card-value">{{ s.local_share_pct }}%</div>
+    <div class="card-sub">{{ s.traded_kwh }} kWh traded P2P · {{ s.grid_import_kwh }} kWh imported</div>
+  </div>
+  <div class="card {{ 'card-warn' if s.curtailment_rate_pct > 10 }}">
+    <div class="card-label">Curtailment rate</div>
+    <div class="card-value">{{ s.curtailment_rate_pct }}%</div>
+    <div class="card-sub">{{ s.curtail_kwh }} kWh of generation wasted</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Top producer</div>
+    {% if s.top_producer %}
+      <div class="card-value">{{ s.top_producer.name }}</div>
+      <div class="card-sub">{{ s.top_producer.id }} · {{ s.top_producer.kwh }} kWh generated</div>
+    {% else %}
+      <div class="card-value">—</div><div class="card-sub">No generation in this period</div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="card-label">High consumption</div>
+    <div class="card-value">{{ s.high_consumption|length }} households</div>
+    <div class="card-sub">&gt; {{ s.high_consumption_threshold_kwh }} kWh
+      {% if s.high_consumption %}· {{ s.high_consumption|map(attribute='name')|join(', ') }}{% endif %}</div>
+  </div>
+  {% endif %}
+</div>
+<div class="card chart-card">
+  <div class="card-label">Households: consumption vs generation</div>
+  <div class="card-sub">Above the dashed line = net exporter · below = net importer</div>
+  <div class="chart-box tall"><canvas id="scatter-chart"></canvas></div>
+</div>
+<script id="scatter-data" type="application/json">{{ overview.model_dump(mode='json')['scatter']|tojson }}</script>
+
+<div class="card chart-card">
+  <div class="card-label">Community supply vs demand</div>
+  <div class="card-sub">Green above red = surplus · red above green = shortage · bars = energy matched P2P</div>
+  <div class="chart-box tall"><canvas id="community-chart"></canvas></div>
+</div>
+<script id="community-data" type="application/json">{{ (overview.community.model_dump(mode='json') if overview.community else none)|tojson }}</script>
+
+<div class="toolbar">
+  <div class="search-wrap">
+    <span class="search-icon"><!-- your svg --></span>
+    <input class="search" id="hh-search" type="text" placeholder="Search by household ID, name or email...">
+  </div>
+  <div class="chips" data-filter="type">
+    <button class="chip active" data-value="all">All</button>
+    <button class="chip" data-value="prosumer">Prosumers</button>
+    <button class="chip" data-value="consumer">Consumers</button>
+  </div>
+  <div class="chips" data-filter="status">
+    <button class="chip active" data-value="all">Any status</button>
+    <button class="chip" data-value="silent">Silent</button>
+  </div>
+</div>
+
+<table class="hh-table">
+  <thead><tr>
+    <th>Household</th><th>Type</th><th>Status</th><th>Consumed</th><th>Generated</th>
+    <th>Net</th><th>Self-sufficiency</th><th>Last seen (UTC)</th>
+  </tr></thead>
+  <tbody id="hh-rows">
+    {% for h in overview.rows %}
+    {% set is_silent = h.status in ['silent', 'never'] %}
+    <tr data-search="{{ (h.id ~ ' ' ~ h.name ~ ' ' ~ h.email)|lower }}"
+        data-type="{{ h.type }}" data-status="{{ 'silent' if is_silent else h.status }}">
+      <td>
+        {{ h.name }}
+        <div class="cell-sub">{{ h.id }}{% if h.email %} · {{ h.email }}{% endif %}{% if h.location %} · {{ h.location }}{% endif %}</div>
+      </td>
+      <td>
+        {% if h.registered %}<span class="badge {{ h.type }}">{{ h.type or '—' }}</span>
+        {% else %}<span class="badge warn">unregistered</span>{% endif %}
+      </td>
+      <td><span class="badge status-{{ h.status }}">{{ 'never reported' if h.status == 'never' else h.status }}</span></td>
+      {% if h.stats %}
+        <td>{{ h.stats.consumed_kwh }} kWh</td>
+        <td>{{ h.stats.generated_kwh }} kWh</td>
+        <td>{{ '+' if h.stats.net_kwh > 0 }}{{ h.stats.net_kwh }} kWh</td>
+        <td>{{ h.stats.self_sufficiency_pct }}%</td>
+        <td>{{ h.stats.last_seen.strftime('%Y-%m-%d %H:%M') }}</td>
+      {% else %}
+        <td colspan="4" class="muted">No readings yet</td>
+        <td>—</td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="8">No households registered.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<div class="empty-note" id="hh-empty" hidden>No households match.</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="{{ url_for('static', path='js/manage.js') }}"></script>
 {% endblock %}

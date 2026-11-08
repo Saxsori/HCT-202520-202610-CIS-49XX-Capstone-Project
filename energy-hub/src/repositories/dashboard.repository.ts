@@ -39,7 +39,7 @@ export interface DashboardPayload {
 	};
 	day: { transferKwh: number; txCount: number; txCountYesterdaySoFar: number; pendingCount: number; oldestPendingAt: string | null };
 	hourly: { transferKwh: number[]; txCount: number[] };
-	recent: { time: string; from: string; to: string; amount: number; txHash: string | null; status: string }[];
+	recent: { time: string; from: string; to: string; amount: number }[];
 	topSellers: { householdId: string; kwh: number }[];
 	topBuyers: { householdId: string; kwh: number }[];
 	dataChecks: { p2pBoughtKwh: number; p2pSoldKwh: number; ssrPlusGridReliance: number };
@@ -79,8 +79,7 @@ export async function recent(limit = 8): Promise<DashboardPayload['recent']> {
 			|> sort(columns: ["_time"], desc: true)
 			|> limit(n: ${limit})`);
 	return rows.map(r => ({
-		time: r._time, from: r.from, to: r.to, amount: Number(r.amount ?? 0),
-		txHash: r.txHash ?? null, status: r.status ?? 'pending',
+		time: r._time, from: r.from, to: r.to, amount: Number(r.amount ?? 0)
 	}));
 }
 

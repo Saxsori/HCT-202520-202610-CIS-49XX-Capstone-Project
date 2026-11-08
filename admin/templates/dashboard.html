@@ -44,7 +44,7 @@
   </div>
   <div class="kpi-card">
     <div class="kpi-label">Transfer Today</div>
-    <div class="kpi-value green">{{ '%.1f'|format(day.transfer_kwh) }} <sup style="font-size:16px;color:var(--muted)">kWh</sup></div>
+    <div class="kpi-value green">{{ '%.1f'|format(day.transfer_kwh) }} <sup>kWh</sup></div>
     <div class="kpi-foot muted">P2P energy settled today</div>
     {{ spark(d.hourly.transfer_kwh) }}
   </div>
@@ -57,93 +57,31 @@
     </div>
     {{ spark(d.hourly.tx_count, 'var(--info)') }}
   </div>
+  <div class="kpi-card">
+    <div class="kpi-label">TX Rate</div>
+    <div class="kpi-value info">{{ '%.1f'|format(tx_rate.per_hour) }}<sup>/h</sup></div>
+    <div class="kpi-foot muted">avg over {{ tx_rate.hours }} h · peak {{ '%.0f'|format(tx_rate.peak) }}/h</div>
+    {% if tx_rate.confirmed_pct is not none %}
+    <div class="kpi-foot {{ 'green' if tx_rate.confirmed_pct >= 100 else 'muted' }}">{{ '%.0f'|format(tx_rate.confirmed_pct) }}% confirmed</div>
+    <div class="mini-bar" style="width:100%;margin-top:10px"><div class="mini-bar-fill" style="width:{{ tx_rate.confirmed_pct }}%"></div></div>
+    {% endif %}
+  </div>
 </div>
 
-<div class="content-grid">
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">Transfer Analytics — Latest Transactions Today</div>
-      <div class="panel-meta">
-        <span class="meta-label">COUNT</span><span class="panel-count">{{ day.tx_count }}</span>
-        <span class="meta-divider"></span>
-        <span class="meta-label">TOTAL</span><span class="panel-volume">{{ '%.1f'|format(day.transfer_kwh) }} kWh</span>
-      </div>
-    </div>
-    {% set mx = ((d.recent|map(attribute='amount')|list)|max) if d.recent else 1 %}
-    <table class="tx-table">
-      <thead><tr><th>Route</th><th>Hash · Time</th><th>Status</th><th class="size-col">Size</th><th>Volume</th></tr></thead>
-      <tbody>
-        {% for s in d.recent %}
-        {% set ok = s.status == 'verified' %}
-        <tr style="animation-delay:{{ 0.3 + loop.index0 * 0.07 }}s">
-          <td><div class="tx-route-cell">{{ s.from_id }} <span class="tx-arrow">→</span> {{ s.to_id }}</div></td>
-          <td>
-            <div class="tx-hash">{{ (s.tx_hash[:6] ~ '…' ~ s.tx_hash[-3:]) if s.tx_hash else '—' }}</div>
-            <div class="tx-time">{{ s.time.astimezone(tz).strftime('%H:%M') }}</div>
-          </td>
-          <td><span class="badge {{ 'verified' if ok else 'pending' }}">{{ s.status }}</span></td>
-          <td class="size-col"><div class="mini-bar"><div class="mini-bar-fill {{ '' if ok else 'warn' }}" style="width:{{ s.amount / (mx or 1) * 100 }}%;animation-delay:{{ 0.3 + loop.index0 * 0.07 }}s"></div></div></td>
-          <td><div class="tx-kwh {{ '' if ok else 'amber' }}">{{ '%.1f'|format(s.amount) }} kWh</div></td>
-        </tr>
-        {% else %}
-        <tr class="empty-row"><td colspan="5">No settlements yet today.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <div class="panel-header" style="border-top:1px solid var(--border)"><div class="panel-title">Top traders today</div></div>
-    <div class="top-cols">
-      {% for title, rows in [('Sellers', d.top_sellers), ('Buyers', d.top_buyers)] %}
-      {% set tmx = ((rows|map(attribute='kwh')|list)|max) if rows else 1 %}
-      <div>
-        <div class="mini-panel-title" style="margin:8px 0 4px">{{ title }}</div>
-        {% for t in rows %}
-        <div class="top-row"><span class="t-id">{{ t.household_id }}</span>
-          <div class="mini-bar"><div class="mini-bar-fill" style="width:{{ t.kwh / (tmx or 1) * 100 }}%"></div></div>
-          <span class="t-kwh">{{ '%.1f'|format(t.kwh) }}</span></div>
-        {% else %}<div class="ref-label" style="padding:8px 0">No trades yet</div>{% endfor %}
-      </div>
-      {% endfor %}
-    </div>
-  </div>
+{% set ok1 = (dc.p2p_bought_kwh - dc.p2p_sold_kwh)|abs <= 0.01 * ([dc.p2p_sold_kwh, 1]|max) %}
+{% set ok2 = (dc.ssr_plus_grid_reliance - 1)|abs <= 0.01 %}
+{% set ok3 = not day.pending_count %}
+{% set all_ok = ok1 and ok2 and ok3 %}
+{% set passed_count = [ok1, ok2, ok3]|select|list|length %}
+{% set total_count = 3 %}
+{% set pass_pct = (passed_count / total_count * 100) if total_count else 0 %}
 
-  <div class="right-col">
-    {% if hh %}
-    {% set C = 188.5 %}{% set a = hh.active / hh.total * C if hh.total else 0 %}{% set dd = hh.deactivated / hh.total * C if hh.total else 0 %}
-    <div class="hh-panel">
-      <div class="mini-panel-title">Household Status</div>
-      <div class="hh-donut-wrap">
-        <svg class="donut-svg" width="80" height="80" viewBox="0 0 80 80">
-          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--border-strong)" stroke-width="10"/>
-          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--primary)" stroke-width="10" stroke-dasharray="{{ '%.1f'|format(a) }} {{ '%.1f'|format(C - a) }}" stroke-dashoffset="{{ '%.1f'|format(C / 4) }}"/>
-          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--danger)" stroke-width="10" stroke-dasharray="{{ '%.1f'|format(dd) }} {{ '%.1f'|format(C - dd) }}" stroke-dashoffset="{{ '%.1f'|format(C / 4 - a) }}"/>
-          <text x="40" y="44" text-anchor="middle" font-family="'Bebas Neue',sans-serif" font-size="18" fill="var(--text)" letter-spacing="1">{{ hh.total }}</text>
-        </svg>
-        <div class="hh-legend">
-          <div class="legend-row"><div class="legend-dot" style="background:var(--primary)"></div>Active<div class="legend-val">{{ hh.active }}</div></div>
-          <div class="legend-row"><div class="legend-dot" style="background:var(--danger)"></div>Deactivated<div class="legend-val">{{ hh.deactivated }}</div></div>
-          <div class="legend-row"><div class="legend-dot" style="background:var(--muted-light)"></div>Total<div class="legend-val">{{ hh.total }}</div></div>
-        </div>
-      </div>
+<div class="info-row">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Reference Values</div>
     </div>
-    {% endif %}
-
-    {% if m %}
-    <div class="hh-panel">
-      <div class="mini-panel-title">Claims at a glance · last {{ c.analysis_window_days }} days</div>
-      <div class="claim-row"><div><div class="c-name">1 · Independent production</div>
-        <div class="c-val">{{ '%.1f'|format(m.independent_production.self_sufficiency_rate*100) }}%</div><div class="c-sub">self-sufficiency</div></div>
-        <span class="badge pending c-base">vs baseline</span></div>
-      <div class="claim-row"><div><div class="c-name">2 · Curtailment reduction</div>
-        <div class="c-val">{{ '%.1f'|format(m.curtailment_reduction.curtailment_rate*100) }}%</div><div class="c-sub">of generation curtailed</div></div>
-        <span class="badge pending c-base">vs baseline</span></div>
-      <div class="claim-row"><div><div class="c-name">3 · CO₂ reduction</div>
-        <div class="c-val">{{ m.co2_reduction.total_co2 }} kg</div><div class="c-sub">emitted from grid imports</div></div>
-        <span class="badge pending c-base">vs baseline</span></div>
-    </div>
-    {% endif %}
-
-    <div class="hh-panel">
-      <div class="mini-panel-title">Reference values</div>
+    <div class="card-body">
       <div class="ref-grid">
         <div class="ref-item wide">
           <div class="ref-k">Grid CO₂ factor</div>
@@ -162,31 +100,145 @@
         <div class="ref-item"><div class="ref-k">Baseline run</div><div class="ref-v"><span class="badge pending">not loaded</span></div></div>
       </div>
     </div>
+  </div>
 
-    {% set ok1 = (dc.p2p_bought_kwh - dc.p2p_sold_kwh)|abs <= 0.01 * ([dc.p2p_sold_kwh, 1]|max) %}
-    {% set ok2 = (dc.ssr_plus_grid_reliance - 1)|abs <= 0.01 %}
-    {% set ok3 = not day.pending_count %}
-    <div class="hh-panel">
-      <div class="mini-panel-title">Data checks</div>
-      <div class="check-list">
-        <div class="check">
-          <div class="check-top"><span class="check-name">P2P bought = sold</span><span class="badge {{ 'verified' if ok1 else 'pending' }}">{{ 'ok' if ok1 else 'check' }}</span></div>
-          <div class="check-detail">{{ '%.1f'|format(dc.p2p_bought_kwh) }} kWh bought · {{ '%.1f'|format(dc.p2p_sold_kwh) }} kWh sold</div>
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Data Checks</div>
+      <span class="badge {{ 'verified' if all_ok else 'pending' }}">{{ 'all systems ok' if all_ok else 'review required' }}</span>
+    </div>
+    <div class="card-body">
+      <div class="check-summary">
+        <div class="check-summary-icon {{ 'ok' if all_ok else 'warn' }}">
+          {% if all_ok %}
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 10.5L8.5 14L15 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          {% else %}
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 5V11M10 14V14.01" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          {% endif %}
         </div>
-        <div class="check">
-          <div class="check-top"><span class="check-name">Self-sufficiency + grid reliance</span><span class="badge {{ 'verified' if ok2 else 'pending' }}">{{ 'ok' if ok2 else 'check' }}</span></div>
-          <div class="check-detail">{{ '%.1f'|format(dc.ssr_plus_grid_reliance * 100) }}% (should be ≈ 100%)</div>
+        <div class="check-summary-text">
+          <div class="check-summary-title">{{ passed_count }} of {{ total_count }} checks passing</div>
+          <div class="check-summary-bar">
+            <div class="check-summary-fill {{ 'ok' if all_ok else 'warn' }}" style="width:{{ pass_pct }}%"></div>
+          </div>
         </div>
-        <div class="check">
-          <div class="check-top"><span class="check-name">Pending settlements</span><span class="badge {{ 'verified' if ok3 else 'pending' }}">{{ 'ok' if ok3 else 'check' }}</span></div>
-          <div class="check-detail">{{ day.pending_count }} pending{% if day.oldest_pending_at %} · oldest {{ day.oldest_pending_at.astimezone(tz).strftime('%H:%M') }}{% endif %}</div>
+      </div>
+
+      <div class="check-rows">
+        <div class="check-row {{ 'ok' if ok1 else 'warn' }}">
+          <div class="check-icon">
+            {% if ok1 %}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.5L5 9L9.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            {% else %}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 3V7M6 9V9.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{% endif %}
+          </div>
+          <div class="check-body">
+            <div class="check-name">P2P bought = sold</div>
+            <div class="check-detail">{{ '%.1f'|format(dc.p2p_bought_kwh) }} kWh bought · {{ '%.1f'|format(dc.p2p_sold_kwh) }} kWh sold</div>
+          </div>
+          <span class="badge {{ 'verified' if ok1 else 'pending' }}">{{ 'pass' if ok1 else 'review' }}</span>
         </div>
-        <div class="check">
-          <div class="check-top"><span class="check-name">Last data point</span></div>
-          <div class="check-detail">{{ c.data_to.astimezone(tz).strftime('%d %b %Y %H:%M') if c.data_to else '—' }}</div>
+
+        <div class="check-row {{ 'ok' if ok2 else 'warn' }}">
+          <div class="check-icon">
+            {% if ok2 %}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.5L5 9L9.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            {% else %}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 3V7M6 9V9.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{% endif %}
+          </div>
+          <div class="check-body">
+            <div class="check-name">Self-sufficiency + grid reliance</div>
+            <div class="check-detail">{{ '%.1f'|format(dc.ssr_plus_grid_reliance * 100) }}% (should be ≈ 100%)</div>
+          </div>
+          <span class="badge {{ 'verified' if ok2 else 'pending' }}">{{ 'pass' if ok2 else 'review' }}</span>
+        </div>
+
+        <div class="check-row {{ 'ok' if ok3 else 'warn' }}">
+          <div class="check-icon">
+            {% if ok3 %}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6.5L5 9L9.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            {% else %}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M6 3V7M6 9V9.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{% endif %}
+          </div>
+          <div class="check-body">
+            <div class="check-name">Pending settlements</div>
+            <div class="check-detail">{{ day.pending_count }} pending{% if day.oldest_pending_at %} · oldest {{ day.oldest_pending_at.astimezone(tz).strftime('%H:%M') }}{% endif %}</div>
+          </div>
+          <span class="badge {{ 'verified' if ok3 else 'pending' }}">{{ 'pass' if ok3 else 'review' }}</span>
         </div>
       </div>
     </div>
+    <div class="card-footer">
+      <span class="cf-label">Last data point</span>
+      <span class="cf-value">{{ c.data_to.astimezone(tz).strftime('%d %b %Y · %H:%M') if c.data_to else '—' }}</span>
+    </div>
+  </div>
+
+  {% if hh %}
+  {% set C = 188.5 %}{% set a = hh.active / hh.total * C if hh.total else 0 %}{% set dd = hh.deactivated / hh.total * C if hh.total else 0 %}
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Household Status</div>
+    </div>
+    <div class="card-body">
+      <div class="hh-donut-wrap">
+        <svg class="donut-svg" width="80" height="80" viewBox="0 0 80 80">
+          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--border-strong)" stroke-width="10"/>
+          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--primary)" stroke-width="10" stroke-dasharray="{{ '%.1f'|format(a) }} {{ '%.1f'|format(C - a) }}" stroke-dashoffset="{{ '%.1f'|format(C / 4) }}"/>
+          <circle cx="40" cy="40" r="30" fill="none" stroke="var(--danger)" stroke-width="10" stroke-dasharray="{{ '%.1f'|format(dd) }} {{ '%.1f'|format(C - dd) }}" stroke-dashoffset="{{ '%.1f'|format(C / 4 - a) }}"/>
+          <text x="40" y="44" text-anchor="middle" font-family="'Bebas Neue',sans-serif" font-size="18" fill="var(--text)" letter-spacing="1">{{ hh.total }}</text>
+        </svg>
+        <div class="hh-legend">
+          <div class="legend-row"><div class="legend-dot" style="background:var(--primary)"></div>Active<div class="legend-val">{{ hh.active }}</div></div>
+          <div class="legend-row"><div class="legend-dot" style="background:var(--danger)"></div>Deactivated<div class="legend-val">{{ hh.deactivated }}</div></div>
+          <div class="legend-row"><div class="legend-dot" style="background:var(--muted-light)"></div>Total<div class="legend-val">{{ hh.total }}</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title">Transfer Analytics — Latest Transactions Today</div>
+    <div class="panel-meta">
+      <span class="meta-label">COUNT</span><span class="panel-count">{{ day.tx_count }}</span>
+      <span class="meta-divider"></span>
+      <span class="meta-label">TOTAL</span><span class="panel-volume">{{ '%.1f'|format(day.transfer_kwh) }} kWh</span>
+    </div>
+  </div>
+  {% set mx = ((d.recent|map(attribute='amount')|list)|max) if d.recent else 1 %}
+  <div class="tx-table-wrap">
+    <table class="tx-table">
+      <thead><tr><th>Route</th><th>Time</th><th>Volume</th></tr></thead>
+      <tbody>
+        {% for s in d.recent %}
+        {% set ok = s.status == 'verified' %}
+        <tr style="animation-delay:{{ 0.3 + loop.index0 * 0.07 }}s">
+          <td><div class="tx-route-cell">{{ s.from_id }} <span class="tx-arrow">→</span> {{ s.to_id }}</div></td>
+          <td>
+            <div class="tx-time">{{ s.time.astimezone(tz).strftime('%H:%M') }}</div>
+          </td>
+          <td><div class="tx-kwh {{ '' if ok else 'amber' }}">{{ '%.1f'|format(s.amount) }} kWh</div></td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="5">No settlements yet today.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="panel-header" style="border-top:1px solid var(--border)"><div class="panel-title">Top traders today</div></div>
+  <div class="top-cols">
+    {% for title, rows in [('Sellers', d.top_sellers), ('Buyers', d.top_buyers)] %}
+    {% set tmx = ((rows|map(attribute='kwh')|list)|max) if rows else 1 %}
+    <div>
+      <div class="mini-panel-title" style="margin:8px 0 4px">{{ title }}</div>
+      {% for t in rows %}
+      <div class="top-row"><span class="t-id">{{ t.household_id }}</span>
+        <div class="mini-bar"><div class="mini-bar-fill" style="width:{{ t.kwh / (tmx or 1) * 100 }}%"></div></div>
+        <span class="t-kwh">{{ '%.1f'|format(t.kwh) }}</span></div>
+      {% else %}<div class="ref-label" style="padding:8px 0">No trades yet</div>{% endfor %}
+    </div>
+    {% endfor %}
   </div>
 </div>
 {% endif %}

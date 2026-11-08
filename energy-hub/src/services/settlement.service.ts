@@ -3,6 +3,10 @@ import { paymentContractReader, tokenContractReader } from '../repositories/bloc
 import { ResolvedMatch, TradeMatchWithAddress } from '../types/trade-match.types';
 import { relayer } from '../repositories/relayer.repository';
 import { revertReason } from '../utils/revert.decoder';
+import {
+	querySettlementTotals, querySettlementPage, querySettlementSeries,
+	queryGridSeries, queryGridTotals, queryTopTraders,
+} from '../repositories/settlement.repository';
 
 
 export type SettleResult = { settled: boolean; status: 'settled' | 'failed' | 'dropped'; reason?: string; txHash?: string };
@@ -116,3 +120,98 @@ export async function preValidate(matches: ResolvedMatch[]): Promise<(string | n
     return out;
 }
 
+const round = (n: number, d = 3) => Number(n.toFixed(d));
+const num = (v: unknown) => Number(v ?? 0);
+
+// keep charts readable: ~24-48 points for a day, ~30 for a month, ~12 for a year
+export function pickBucket(start: Date, stop: Date): '1h' | '1d' | '1mo' {
+	const hours = (stop.getTime() - start.getTime()) / 36e5;
+	if (hours <= 48) return '1h';
+	if (hours <= 24 * 45) return '1d';
+	return '1mo';
+}
+
+export interface SettlementsQuery {
+	start: Date;
+	stop: Date;
+	household?: string;
+	page: number;
+	pageSize: number;
+}
+
+export async function getSettlementsOverview({ start, stop, household, page, pageSize }: SettlementsQuery) {
+	const every = pickBucket(start, stop);
+
+	// totals first: we need the count to clamp the page number
+	const [all, sold, bought] = await Promise.all([
+		querySettlementTotals(start, stop, household, 'any'),
+		household ? querySettlementTotals(start, stop, household, 'seller') : null,
+		household ? querySettlementTotals(start, stop, household, 'buyer') : null,
+	]);
+
+	const totalPages = Math.max(1, Math.ceil(all.count / pageSize));
+	const safePage = Math.min(Math.max(1, page), totalPages);
+
+	const [rows, series, gridSeries, grid, topSellers, topBuyers] = await Promise.all([
+		querySettlementPage(start, stop, pageSize, (safePage - 1) * pageSize, household),
+		querySettlementSeries(start, stop, every, household),
+		queryGridSeries(start, stop, every, household),
+		queryGridTotals(start, stop, household),
+		household ? [] : queryTopTraders(start, stop, 'from'),
+		household ? [] : queryTopTraders(start, stop, 'to'),
+	]);
+
+	// share of the energy households had to source that was matched P2P instead of imported from the grid
+	const p2pBought = household ? (bought?.amount ?? 0) : all.amount;
+	const need = p2pBought + grid.import;
+
+	return {
+		bucket: every,
+		summary: {
+			transactions: all.count,
+			energyKwh: round(all.amount),
+			valueSettled: round(all.payment, 4),
+			avgPrice: all.amount > 0 ? round(all.payment / all.amount, 4) : 0,
+			largestTradeKwh: round(all.maxAmount),
+			household: household && sold && bought ? {
+				soldKwh: round(sold.amount),
+				boughtKwh: round(bought.amount),
+				earned: round(sold.payment, 4),
+				spent: round(bought.payment, 4),
+				net: round(sold.payment - bought.payment, 4),
+				soldCount: sold.count,
+				boughtCount: bought.count,
+			} : null,
+		},
+		grid: {
+			importKwh: round(grid.import),
+			exportKwh: round(grid.export),
+			curtailKwh: round(grid.curtail),
+			localSharePct: need > 0 ? round((p2pBought / need) * 100, 1) : 0,
+		},
+		topSellers: topSellers.map(t => ({ ...t, kwh: round(t.kwh) })),
+		topBuyers: topBuyers.map(t => ({ ...t, kwh: round(t.kwh) })),
+		series: series.map(r => {
+			const s = num(r.sold), b = num(r.bought);
+			return { time: r._time, energyKwh: round(household ? s + b : num(r.all)), soldKwh: round(s), boughtKwh: round(b) };
+		}),
+		gridSeries: gridSeries.map(r => ({
+			time: r._time, importKwh: round(num(r.import)), exportKwh: round(num(r.export)), curtailKwh: round(num(r.curtail)),
+		})),
+		transactions: {
+			page: safePage,
+			pageSize,
+			total: all.count,
+			totalPages,
+			items: rows.map((r: any) => ({
+				time: r._time,
+				seller: r.from,
+				buyer: r.to,
+				amountKwh: round(num(r.amount)),
+				unitPrice: round(num(r.price), 4),
+				payment: round(num(r.payment), 4),
+				txHash: r.tx ?? null,
+			})),
+		},
+	};
+}

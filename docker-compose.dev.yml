@@ -6,22 +6,31 @@ x-hardhat-build: &hardhat-build
 
 services:
   hardhat:
-    build:
-      <<: *hardhat-build
+    image: ghcr.io/foundry-rs/foundry:latest
+    user: root
+    entrypoint: ["anvil"]
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8545"
+      - --state
+      - /data/chain-state.json
+      - --state-interval
+      - "10"
     ports:
       - "8545:8545"
     networks:
-      - dapp-network
-      - energyhub-attestor-network
+      - public-network
+      - chain-network
       - e2e-network
-      - energyhub-relayer-network
     environment:
       - NODE_ENV=${NODE_ENV}
     volumes:
-      - ./block-chain:/app
-      - /app/node_modules
+      - chain-data:/data
+    stop_grace_period: 30s
     healthcheck:
-      test: ["CMD-SHELL", "curl -s -X POST -H 'Content-Type: application/json' --data '{\"jsonrpc\":\"2.0\",\"method\":\"eth_chainId\",\"params\":[],\"id\":1}' http://localhost:8545 | grep -q result"]
+      test: ["CMD-SHELL", "cast chain-id --rpc-url http://localhost:8545"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -34,7 +43,7 @@ services:
       hardhat:
         condition: service_healthy
     networks:
-      - dapp-network
+      - chain-network
     environment:
       - NODE_ENV=${NODE_ENV}
       - WALLET_ADDRESS_R=${WALLET_ADDRESS_R}
@@ -65,9 +74,7 @@ services:
     ports:
       - "5173:5173"
     networks:
-      - dapp-network
-      - mobile-admin-network
-      - mobile-energyhub-network
+      - public-network
     depends_on:
       deploy:
         condition: service_completed_successfully
@@ -116,10 +123,10 @@ services:
     build:
       context: ./relayer
       dockerfile: dev.dockerfile
-    ports:
-      - "4000:4000"
     networks:
       - energyhub-relayer-network
+      - chain-network
+      - relayer-admin-network
     depends_on:
       hardhat:
         condition: service_healthy
@@ -149,13 +156,14 @@ services:
     ports:
       - "3000:3000"
     networks:
-      - influxdb-network
+      - public-network
+      - chain-network
       - energyhub-simulator-network
-      - redis-network
-      - mobile-energyhub-network
-      - energyhub-attestor-network
-      - e2e-network
       - energyhub-relayer-network
+      - energyhub-admin-network
+      - influxdb-network
+      - redis-network
+      - e2e-network
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
       interval: 10s
@@ -210,7 +218,8 @@ services:
       context: ./attestors
       dockerfile: dev.dockerfile
     networks:
-      - energyhub-attestor-network
+      - chain-network
+      - attestor-admin-network
       - redis-network
     depends_on:
       hardhat:
@@ -221,12 +230,10 @@ services:
         condition: service_started
     environment:
       - NODE_ENV=${NODE_ENV}
-      - ENERGYHUB_URL_DOCKER=${ENERGYHUB_URL_DOCKER}
       - ADMIN_API_URL=${ADMIN_API_URL}
       - REDIS_URL=${REDIS_URL}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
-    env_file:
-      - .env
+      - WALLET_ADDRESS_1_PRIVATE_KEY=${WALLET_ADDRESS_1_PRIVATE_KEY}
     volumes:
       - ./attestors:/app
       - /app/node_modules
@@ -238,7 +245,8 @@ services:
       context: ./attestors
       dockerfile: dev.dockerfile
     networks:
-      - energyhub-attestor-network
+      - chain-network
+      - attestor-admin-network
       - redis-network
     depends_on:
       hardhat:
@@ -249,12 +257,10 @@ services:
         condition: service_started
     environment:
       - NODE_ENV=${NODE_ENV}
-      - ENERGYHUB_URL_DOCKER=${ENERGYHUB_URL_DOCKER}
       - ADMIN_API_URL=${ADMIN_API_URL}
       - REDIS_URL=${REDIS_URL}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL}
-    env_file:
-      - .env
+      - WALLET_ADDRESS_2_PRIVATE_KEY=${WALLET_ADDRESS_2_PRIVATE_KEY}
     volumes:
       - ./attestors:/app
       - /app/node_modules
@@ -282,6 +288,7 @@ services:
       - IONIC_URL=${IONIC_URL}
       - WEB_SQLITE_URL=${WEB_SQLITE_URL}  
       - ENERGYHUB_URL=${ENERGYHUB_URL}
+      - LOCAL_TIMEZONE=${LOCAL_TIMEZONE}
     depends_on:
       deploy:
         condition: service_completed_successfully
@@ -292,15 +299,16 @@ services:
       - ./admin:/app
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
-      - mobile-admin-network
-      - energyhub-attestor-network
+      - public-network
+      - chain-network
+      - attestor-admin-network
+      - energyhub-admin-network
+      - relayer-admin-network
       - e2e-network
     restart: always
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
     volumes:
       - redis-data:/data
     networks:
@@ -321,7 +329,7 @@ services:
       - "8001:8001"
     networks:
       - influxdb-network
-      - dapp-network
+      - public-network
       - redis-network
     depends_on:
       influxdb:
@@ -353,13 +361,28 @@ services:
 
 
 networks:
-  dapp-network:
+  public-network:
     driver: bridge
+  chain-network:
+    driver: bridge
+    internal: true
   influxdb-network:
     driver: bridge
     # this is only for testing 
     # internal: true
+  relayer-admin-network:
+    driver: bridge
+    internal: true
+  attestor-admin-network:
+    driver: bridge
+    internal: true
   energyhub-simulator-network:
+    driver: bridge
+    internal: true
+  energyhub-relayer-network:
+    driver: bridge
+    internal: true
+  energyhub-admin-network:
     driver: bridge
     internal: true
   energyhub-attestor-network:
@@ -368,15 +391,8 @@ networks:
   redis-network:
     driver: bridge
     internal: true
-  mobile-energyhub-network:
-    driver: bridge
-  mobile-admin-network:
-    driver: bridge
   e2e-network:
     driver: bridge
-  energyhub-relayer-network:
-    driver: bridge
-    internal: true
 
 
 
@@ -385,3 +401,4 @@ volumes:
   influxdb-config:
   sqlite_data:
   redis-data:
+  chain-data:

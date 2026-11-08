@@ -14,7 +14,7 @@ class UserService:
     def __init__(self, repo: UserRepository):
         self.repo = repo
  
-    def register(self, data: schemas.UserCreate, vulnerability_flags: Optional[List[str]] = None) -> Tuple[models.User, str, str]:
+    def register(self, data: schemas.UserCreate) -> Tuple[models.User, str, str]:
         if self.repo.get_by_email(data.email):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
         # if self.repo.get_by_location(data.householdLocation):
@@ -22,9 +22,6 @@ class UserService:
 
         hid, pin = self._generate_credentials()
         flags = data.vulnerabilityFlag
-		# ! not sure why this is kinda redundant but it is, so I will leave it for now
-        if vulnerability_flags is not None:
-            flags = ",".join(vulnerability_flags) if vulnerability_flags else None
  
         user = models.User(
             household_id=hid,
@@ -34,7 +31,6 @@ class UserService:
             email=data.email,
             household_type=data.householdType,
             household_location=data.householdLocation,
-            vulnerability_flag=flags,
 			created_at=datetime.utcnow(),
 			is_active=True,
         )

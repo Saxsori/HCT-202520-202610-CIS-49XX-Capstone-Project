@@ -15,12 +15,6 @@
 					<span class="live-label">Live</span>
 				</span>
 			</div>
-
-			<ion-buttons slot="end">
-				<ion-button fill="clear" color="medium" aria-label="Profile & Settings" @click="router.push('/settings')">
-					<ion-icon slot="icon-only" :icon="settingsOutline" />
-				</ion-button>
-			</ion-buttons>
 		</ion-toolbar>
 	</ion-header>
 </template>
@@ -29,7 +23,6 @@
 import { IonHeader, IonToolbar, IonButtons, IonButton, IonIcon } from '@ionic/vue';
 import { watch, computed } from 'vue'
 import { useAuth } from '@/composables/useAuth';
-import { settingsOutline } from 'ionicons/icons';
 import { useRouter } from 'vue-router';
 import { useTokensBalance } from '../composables/useTokensBalance';
 import { useOnboarding } from '../composables/useOnboarding';

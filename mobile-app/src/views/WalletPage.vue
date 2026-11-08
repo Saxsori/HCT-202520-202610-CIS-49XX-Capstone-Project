@@ -6,7 +6,11 @@
 		<ion-refresher slot="fixed" @ionRefresh="onRefresh">
 			<ion-refresher-content />
 		</ion-refresher>
-
+		<div style="display: flex; justify-content: flex-end; width: 100%;">
+    	<button v-if="linkedAddress" class="link-btn" @click="router.push('/Transferhistory')">
+        View Transfer History
+    	</button>
+		</div>
 		<!-- Balances -->
 		<div class="balance-grid">
 			<div class="tile">
@@ -57,13 +61,9 @@
 		<!-- Recent transactions -->
 		<ion-card>
 			<ion-card-content>
-				<div class="card-header">
-					<p class="eyebrow">RECENT TRANSACTIONS</p>
-					<button v-if="filteredTransactions.length > RECENT_LIMIT" class="link-btn" @click="showAll = !showAll">
-						{{ showAll ? 'Show less' : 'View all' }}
-					</button>
-				</div>
-
+			<div class="card-header">
+				<p class="eyebrow">RECENT TRANSACTIONS</p>
+			</div>
 				<div class="filter-toggle">
 					<button
 						v-for="f in filters"
@@ -109,6 +109,9 @@
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
 import { computed, ref } from 'vue';
 import { ethers } from 'ethers';
 import {
@@ -156,13 +159,13 @@ const filters: { key: Filter; label: string }[] = [
 	{ key: 'spent',  label: 'Spent' },
 ];
 const filter = ref<Filter>('all');
-const showAll = ref(false);
+//const showAll = ref(false);
 
 const filteredTransactions = computed(() =>
 	filter.value === 'all' ? transactions.value : transactions.value.filter(tx => tx.direction === filter.value)
 );
 const visibleTransactions = computed(() =>
-	showAll.value ? filteredTransactions.value : filteredTransactions.value.slice(0, RECENT_LIMIT)
+  filteredTransactions.value.slice(0, RECENT_LIMIT)
 );
 
 async function loadNetwork() {
@@ -288,5 +291,24 @@ async function copyAddress() {
 .tx-amount.earned { color: var(--ion-color-primary); }
 .tx-amount.spent  { color: var(--ion-color-warning-shade); }
 .tx-kwh       { font-size: 11px; color: var(--ion-color-medium); margin: 0; }
+.link-btn {
+  background-color: #2e7d22;
+  color: #f5f5dc;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.link-btn:hover {
+  background-color: #276a1c;
+}
+
+.link-btn:active {
+  transform: scale(0.97);
+}
 
 </style>

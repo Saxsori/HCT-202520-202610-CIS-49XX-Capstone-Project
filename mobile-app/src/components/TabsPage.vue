@@ -8,14 +8,17 @@
 					<ion-label>Home</ion-label>
 				</ion-tab-button>
 
-				<ion-tab-button tab="forecast" href="/forecast">
-					<ion-icon :icon="analyticsOutline" />
-					<ion-label>Energy Forecast</ion-label>
+				<ion-tab-button tab="history" href="/history">
+					<ion-icon :icon="flash" />
+					<ion-label>Energy Status</ion-label>
 				</ion-tab-button>
-
-				<ion-tab-button tab="wallet" href="/wallet">
-					<ion-icon :icon="trophyOutline" />
+				<ion-tab-button tab="settlement" href="/wallet">
+					<ion-icon :icon="swapHorizontalOutline" />
 					<ion-label>Settlement</ion-label>
+				</ion-tab-button>
+				<ion-tab-button tab="profile" href="/settings">
+					<ion-icon :icon="personOutline" />
+					<ion-label>Profile</ion-label>
 				</ion-tab-button>
 			</ion-tab-bar>
 		</ion-tabs>
@@ -24,5 +27,5 @@
 
 <script setup lang="ts">
 import { IonPage, IonTabs, IonRouterOutlet, IonTabBar, IonTabButton, IonLabel, IonIcon } from '@ionic/vue';
-import { homeOutline, trophyOutline, analyticsOutline } from 'ionicons/icons';
+import { homeOutline, flash, personOutline, swapHorizontalOutline } from 'ionicons/icons';
 </script>

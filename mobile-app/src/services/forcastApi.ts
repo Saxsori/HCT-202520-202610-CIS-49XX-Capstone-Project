@@ -107,6 +107,33 @@ export const getAccuracy = async (
 };
 
 
+// Measured readings only (no forecast). Works even when the household
+// does not have enough history for the model yet.
+export const getActual = async (
+  householdId: string,
+  period: ForecastPeriod = '30days'
+) => {
+  const response = await fetch(
+    `${FORECAST_API_URL}/api/forecast/${encodeURIComponent(
+      householdId
+    )}/actual?period=${period}`
+  );
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const detail =
+      typeof data.detail === 'string'
+        ? data.detail
+        : JSON.stringify(data.detail ?? 'Failed to load energy history');
+
+    throw new Error(`Energy history error (${response.status}): ${detail}`);
+  }
+
+  return Array.isArray(data.actual) ? data.actual : [];
+};
+
+
 // Whole-community forecast for the next few hours. Used to estimate prices.
 export interface CommunityForecastHour {
   time: string;
@@ -149,5 +176,3 @@ export const getCommunityForecast = async (): Promise<
 
   return Array.isArray(data.forecast) ? data.forecast : []
 }
-
- 

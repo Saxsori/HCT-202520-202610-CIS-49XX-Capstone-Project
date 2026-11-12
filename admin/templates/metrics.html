@@ -72,7 +72,7 @@
     {{ kpi('Self-Sufficiency', pct(ip.self_sufficiency_rate), '%', 'Own PV + P2P bought, of load', 'green', ip.self_sufficiency_rate*100) }}
     {{ kpi('Self-Consumption', pct(ip.self_consumption_rate), '%', 'Own PV used by same home', '', ip.self_consumption_rate*100) }}
     {{ kpi('Grid Reliance', pct(ip.grid_reliance_rate), '%', 'Of load still imported', 'warn', ip.grid_reliance_rate*100, 'warn') }}
-    {{ kpi('P2P Trade Volume', ip.p2p_trade_volume, 'kWh', 'Household-to-household', 'info') }}
+    {{ kpi('P2P Trade Volume', ip.p2p_trade_volume | round(2), 'kWh', 'Household-to-household', 'info') }}
     {{ kpi('P2P Participation', ip.p2p_participation, 'sellers', 'of ' ~ (m.household_count or '?') ~ ' households', 'purple') }}
     {{ kpi('Autarky Steps', ip.autarky_hours, 'steps', 'Household-steps, zero import', 'green') }}
   </div>
@@ -91,7 +91,7 @@
         {{ row('Grid Reliance', 'gridRelianceRate', pct(ip.grid_reliance_rate) ~ ' %',
                'Share of demand imported from the grid. Measured directly from grid_residual.import, not computed as 1 − self-sufficiency. Sanity check: SSR + grid reliance should be ≈ 100% (here ' ~ pct(ip.self_sufficiency_rate + ip.grid_reliance_rate) ~ ' %).',
                'Σ grid import ÷ Σ consumption', 'Lower than baseline.') }}
-        {{ row('P2P Trade Volume', 'p2pTradeVolume', ip.p2p_trade_volume ~ ' kWh',
+        {{ row('P2P Trade Volume', 'p2pTradeVolume', ip.p2p_trade_volume | round(2) ~ ' kWh',
                'Total energy sold between households (settlement amounts, grouped by seller). The bought total should be identical; if not, settlements are unbalanced.',
                'Σ energy_settlements.amount', 'Baseline = 0 by definition. Mechanism, not outcome.') }}
         {{ row('P2P Participation', 'p2pParticipation', ip.p2p_participation ~ ' sellers',
@@ -115,7 +115,7 @@
 
   <div class="kpi-row">
     {{ kpi('Curtailment Rate', pct(cr.curtailment_rate), '%', 'Of generation wasted', 'red', cr.curtailment_rate*100, 'danger') }}
-    {{ kpi('Total Curtailed', cr.total_curtailment, 'kWh', 'Energy wasted', 'warn') }}
+    {{ kpi('Total Curtailed', cr.total_curtailment | round(2), 'kWh', 'Energy wasted', 'warn') }}
     {{ kpi('Curtailment Events', cr.curtailment_events_frequency, '', 'Times it occurred', '') }}
     {{ kpi('Surplus Absorbed', pct(cr.surplus_absorbed_by_p2p), '%', 'Surplus sold via P2P', 'green', cr.surplus_absorbed_by_p2p*100) }}
   </div>
@@ -128,7 +128,7 @@
         {{ row('Curtailment Rate', 'curtailmentRate', pct(cr.curtailment_rate) ~ ' %',
                'Share of all generated PV that nobody could use and was curtailed. Headline number for this claim.',
                'Σ grid_residual.curtail ÷ Σ generation', 'Lower than baseline. Without P2P nobody can buy the surplus, so more of it is curtailed.') }}
-        {{ row('Total Curtailment', 'totalCurtailment', cr.total_curtailment ~ ' kWh',
+        {{ row('Total Curtailment', 'totalCurtailment', cr.total_curtailment | round(2) ~ ' kWh',
                'Absolute wasted energy over the period. Read it with the rate: a low rate can simply mean low generation.',
                'Σ grid_residual.curtail', 'Lower than baseline.') }}
         {{ row('Curtailment Events', 'curtailmentEventsFrequency', cr.curtailment_events_frequency,
@@ -187,8 +187,8 @@
   </div>
 
   <div class="kpi-row cols-3">
-    {{ kpi('Grid CO₂ Emitted', co.total_co2, 'kg', 'Residual, from grid imports', 'warn') }}
-    {{ kpi('CO₂ per Household', co.co2_per_household, 'kg', 'Emitted per home', '') }}
+    {{ kpi('Grid CO₂ Emitted', co.total_co2 | round(2), 'kg', 'Residual, from grid imports', 'warn') }}
+    {{ kpi('CO₂ per Household', co.co2_per_household | round(2), 'kg', 'Emitted per home', '') }}
     {{ kpi('Renewable Fraction', pct(co.renewable_fraction_of_load), '%', 'Of load from local renewables', 'purple', co.renewable_fraction_of_load*100) }}
   </div>
 
@@ -197,10 +197,10 @@
     <table class="tx-table metric-table">
       {{ table_head() }}
       <tbody>
-        {{ row('Grid CO₂ Emitted', 'totalCO2', co.total_co2 ~ ' kg',
+        {{ row('Grid CO₂ Emitted', 'totalCO2', co.total_co2 | round(2) ~ ' kg',
                'Emissions from the energy still imported from the grid. This is what is still emitted, not what is avoided. CO₂ avoided = baseline value − this value.',
                'Σ grid import × 0.5 kg/kWh (placeholder factor)', 'Lower than baseline. Use the same, real emission factor in both runs.') }}
-        {{ row('CO₂ per Household', 'co2PerHousehold', co.co2_per_household ~ ' kg',
+        {{ row('CO₂ per Household', 'co2PerHousehold', co.co2_per_household | round(2) ~ ' kg',
                'Emitted CO₂ divided by the number of households that have consumption data (' ~ (m.household_count or '?') ~ ' here). Lets runs of different size be compared.',
                'totalCO2 ÷ N households', 'Lower than baseline.') }}
         {{ row('Renewable Fraction of Load', 'renewableFractionOfLoad', pct(co.renewable_fraction_of_load) ~ ' %',
@@ -227,10 +227,10 @@
         {% for claim, name, val, up in [
           ('1', 'Self-sufficiency', pct(ip.self_sufficiency_rate) ~ ' %', true),
           ('1', 'Grid reliance', pct(ip.grid_reliance_rate) ~ ' %', false),
-          ('1', 'P2P trade volume', ip.p2p_trade_volume ~ ' kWh', true),
+          ('1', 'P2P trade volume', ip.p2p_trade_volume | round(2) ~ ' kWh', true),
           ('2', 'Curtailment rate', pct(cr.curtailment_rate) ~ ' %', false),
           ('2', 'Surplus absorbed by P2P', pct(cr.surplus_absorbed_by_p2p) ~ ' %', true),
-          ('3', 'Grid CO₂ emitted', co.total_co2 ~ ' kg', false)] %}
+          ('3', 'Grid CO₂ emitted', co.total_co2 | round(2) ~ ' kg', false)] %}
         <tr>
           <td><div class="tx-route-cell">{{ name }}</div><div class="tx-hash">Claim 0{{ claim }}</div></td>
           <td><div class="tx-kwh">{{ val }}</div></td>

@@ -101,7 +101,7 @@
             </p>
             <p class="empty-text">
               {{ selectedDate
-                ? 'There are no energy readings recorded for this day. Try another date or show all dates.'
+                ? 'There are no energy readings recorded for this day. Try another date.'
                 : 'Energy readings will appear here once your household starts reporting data.' }}
             </p>
             <ion-button v-if="selectedDate" size="small" fill="outline" @click="selectedDate = ''">
@@ -109,6 +109,7 @@
             </ion-button>
           </div>
 
+          <!-- Table view (unchanged) -->
           <div v-else-if="view === 'table'" class="table-wrap">
             <table>
               <thead>
@@ -131,8 +132,42 @@
             </table>
           </div>
 
-          <div v-else class="chart-scroll">
-            <div class="chart-wrap" :style="{ width: `max(100%, ${filtered.length * 40}px)` }">
+          <!-- Line chart: time window + history paging -->
+          <div v-else class="chart-panel">
+            <div class="chart-toolbar">
+              <ion-segment class="span-segment" :value="span" @ionChange="onSpanChange">
+                <ion-segment-button v-for="o in spanOptions" :key="o.value" :value="o.value">
+                  <ion-label>{{ o.label }}</ion-label>
+                </ion-segment-button>
+              </ion-segment>
+
+              <div v-if="span !== 'all'" class="nav-row">
+                <button
+                  class="nav-btn" type="button" aria-label="Older readings"
+                  :disabled="!chartWindow.canOlder" @click="pageOffset++"
+                >
+                  <ion-icon :icon="chevronBackOutline" />
+                </button>
+
+                <span class="range-text">
+                  <span v-if="isLive" class="live-dot" />
+                  {{ isLive ? 'Live · ' : '' }}{{ chartWindow.range }}
+                </span>
+
+                <button
+                  class="nav-btn" type="button" aria-label="Newer readings"
+                  :disabled="!chartWindow.canNewer" @click="pageOffset--"
+                >
+                  <ion-icon :icon="chevronForwardOutline" />
+                </button>
+
+                <ion-button size="small" fill="clear" :disabled="isLive" @click="pageOffset = 0">
+                  Latest
+                </ion-button>
+              </div>
+            </div>
+
+            <div class="chart-wrap">
               <Line :data="chartData" :options="chartOptions" />
             </div>
           </div>
@@ -143,7 +178,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import {
   IonPage, IonContent, IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonButton,
   IonSpinner, IonIcon, IonPopover, IonDatetime, IonSegment, IonSegmentButton, IonLabel,
@@ -152,6 +187,7 @@ import {
 import {
   calendarOutline, calendarClearOutline, chevronExpandOutline,
   gridOutline, trendingUpOutline, sunnyOutline, flashOutline, sparklesOutline,
+  chevronBackOutline, chevronForwardOutline,
 } from 'ionicons/icons';
 import { useRouter } from 'vue-router';
 import {
@@ -163,7 +199,7 @@ import { Line } from 'vue-chartjs';
 import MainHeader from '@/components/MainHeader.vue';
 import { getCssVar } from '@/utils/theme';
 import { useAuth } from '@/composables/useAuth';
-import { useEnergyHistory } from '@/composables/useEnergyHistory';
+import { useEnergyHistory, type EnergyPoint } from '@/composables/useEnergyHistory';
 
 ChartJS.register(
   Tooltip, Legend, LineElement, CategoryScale, LinearScale, PointElement, Filler, ChartDataLabels,
@@ -175,9 +211,42 @@ const {
   loading, error, selectedDate, filtered, peakGeneration, peakConsumption, loadHistory,
 } = useEnergyHistory();
 
-onMounted(() => loadHistory(user.value?.household_id || ''));
-
 const fmt = (n: number) => Number(n).toFixed(2);
+
+// ---------------------------------------------------------------------------
+// Chart time window (declared before polling so the timer can read pageOffset)
+// ---------------------------------------------------------------------------
+type Span = '30m' | '1h' | '6h' | '24h' ;
+
+const spanOptions: { value: Span; label: string; ms: number | null }[] = [
+  { value: '30m', label: '30m', ms: 30 * 60_000 },
+  { value: '1h', label: '1h', ms: 60 * 60_000 },
+  { value: '6h', label: '6h', ms: 6 * 60 * 60_000 },
+  { value: '24h', label: '24h', ms: 24 * 60 * 60_000 },
+];
+
+const span = ref<Span>('1h');
+const pageOffset = ref(0); // 0 = latest window, 1 = one window back, ...
+
+// Go back to the latest window whenever the span or date changes
+watch([span, selectedDate], () => { pageOffset.value = 0; });
+
+// ---------------------------------------------------------------------------
+// Live updates: refresh silently, but only while the user is on the latest window
+// ---------------------------------------------------------------------------
+let timer: ReturnType<typeof setInterval> | undefined;
+
+onMounted(() => {
+  const householdId = () => user.value?.household_id || '';
+  loadHistory(householdId());
+  timer = setInterval(() => {
+    if (pageOffset.value === 0) loadHistory(householdId(), true);
+  }, 30_000);
+});
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer);
+});
 
 // Mean of all hourly values currently shown (respects the date filter)
 function avg(k: 'generation' | 'consumption') {
@@ -266,7 +335,74 @@ async function onDateChange(ev: CustomEvent) {
   await popoverController.dismiss();
 }
 
+// ---------------------------------------------------------------------------
+// Chart windowing
+// ---------------------------------------------------------------------------
+const MAX_POINTS = 120;
+
+// Average neighbouring readings so long ranges stay readable
+function downsample(pts: EnergyPoint[]): EnergyPoint[] {
+  if (pts.length <= MAX_POINTS) return pts;
+
+  const size = Math.ceil(pts.length / MAX_POINTS);
+  const out: EnergyPoint[] = [];
+
+  for (let i = 0; i < pts.length; i += size) {
+    const group = pts.slice(i, i + size);
+    const mean = (k: 'generation' | 'consumption') =>
+      group.reduce((s, p) => s + Number(p[k]), 0) / group.length;
+
+    out.push({
+      ...group[group.length - 1],
+      generation: mean('generation'),
+      consumption: mean('consumption'),
+    });
+  }
+
+  return out;
+}
+
+const chartWindow = computed(() => {
+  const pts = filtered.value;
+  const ms = spanOptions.find(o => o.value === span.value)!.ms;
+
+  if (!pts.length) {
+    return { points: [] as EnergyPoint[], canOlder: false, canNewer: false, range: '' };
+  }
+
+  // "All": the whole (filtered) history, averaged down
+  if (ms === null) {
+    return {
+      points: downsample(pts),
+      canOlder: false,
+      canNewer: false,
+      range: `${pts[0].label} – ${pts[pts.length - 1].label}`,
+    };
+  }
+
+  // Fixed-size window ending at the newest reading, shifted back by pageOffset
+  const end = pts[pts.length - 1].time - pageOffset.value * ms;
+  const start = end - ms;
+  const slice = pts.filter(p => p.time > start && p.time <= end);
+
+  return {
+    points: downsample(slice),
+    canOlder: pts[0].time <= start,
+    canNewer: pageOffset.value > 0,
+    range: slice.length ? `${slice[0].label} – ${slice[slice.length - 1].label}` : '',
+  };
+});
+
+const chartPoints = computed(() => chartWindow.value.points);
+const isLive = computed(() => pageOffset.value === 0 && span.value !== 'all');
+
+function onSpanChange(ev: CustomEvent) {
+  if (ev.detail.value) span.value = ev.detail.value as Span;
+}
+
+// ---------------------------------------------------------------------------
 // Chart helpers
+// ---------------------------------------------------------------------------
 function withAlpha(color: string, a: number) {
   const m = /^#([0-9a-f]{6})$/i.exec(color.trim());
   if (!m) return color;
@@ -283,31 +419,37 @@ const gradientFill = (color: string) => ({ chart }: any) => {
   return g;
 };
 
-// X-axis time label. Falls back to the reading's own label if hourStart isn't a valid date
-function timeLabel(p: any) {
-  const d = new Date(p.hourStart);
-  if (!isNaN(d.getTime())) {
-    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  }
-  return String(p.label ?? '').split(', ').pop() ?? '';
-}
+const shortTime = (p: EnergyPoint) =>
+  new Date(p.time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-const chartData = computed(() => ({
-  labels: filtered.value.map(p => (selectedDate.value ? timeLabel(p) : p.label)),
-  datasets: visibleCols.value.map(c => ({
-    label: c.label,
-    data: filtered.value.map(p => p[c.key]),
-    borderColor: c.color,
-    backgroundColor: gradientFill(c.color),
-    fill: true,
-    borderWidth: 2.5,
-    tension: 0.35,
-    pointRadius: 3,            // always show dots
-    pointHoverRadius: 6,
-    pointBackgroundColor: c.color,
-    pointBorderColor: c.color,
-  })),
-}));
+const chartData = computed(() => {
+  const pts = chartPoints.value;
+
+  // Same-day window: show just the time on the x-axis, otherwise the full label
+  const sameDay =
+    pts.length > 0 &&
+    new Date(pts[0].time).toDateString() === new Date(pts[pts.length - 1].time).toDateString();
+
+  // Hide dots when there are many points
+  const dots = pts.length <= 60 ? 3 : 0;
+
+  return {
+    labels: pts.map(p => (sameDay ? shortTime(p) : p.label)),
+    datasets: visibleCols.value.map(c => ({
+      label: c.label,
+      data: pts.map(p => p[c.key]),
+      borderColor: c.color,
+      backgroundColor: gradientFill(c.color),
+      fill: true,
+      borderWidth: 2.5,
+      tension: 0.35,
+      pointRadius: dots,
+      pointHoverRadius: 6,
+      pointBackgroundColor: c.color,
+      pointBorderColor: c.color,
+    })),
+  };
+});
 
 const chartOptions = computed(() => {
   const medium = getCssVar('--ion-color-medium', '#737373');
@@ -326,8 +468,8 @@ const chartOptions = computed(() => {
         labels: { color: text, usePointStyle: true, pointStyle: 'line', boxWidth: 24, padding: 14 },
       },
       datalabels: {
-        // value labels above every dot; 'auto' only hides a label if it would overlap another
-        display: 'auto' as const,
+        // Value labels only when there are few enough points to stay readable
+        display: chartPoints.value.length <= 24 ? ('auto' as const) : false,
         color: (ctx: any) => ctx.dataset.borderColor,
         anchor: 'end' as const,
         align: 'top' as const,
@@ -346,7 +488,7 @@ const chartOptions = computed(() => {
         boxPadding: 4,
         usePointStyle: true,
         callbacks: {
-          title: (items: any[]) => filtered.value[items[0].dataIndex]?.label ?? '',
+          title: (items: any[]) => chartPoints.value[items[0].dataIndex]?.label ?? '',
           label: (c: any) => ` ${c.dataset.label}: ${fmt(c.parsed.y)} kWh`,
         },
       },
@@ -465,8 +607,6 @@ const chartOptions = computed(() => {
 }
 
 /* Data card */
-.chart-wrap { height: 300px; }
-.chart-scroll { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .center { display: flex; justify-content: center; padding: 24px 0; }
 .empty {
   display: flex; flex-direction: column; align-items: center;
@@ -477,26 +617,54 @@ const chartOptions = computed(() => {
 .empty-text { margin: 0 0 8px; max-width: 280px; font-size: 13px; line-height: 1.4; color: var(--ion-color-medium); }
 .muted { color: var(--ion-color-medium); margin: 0; text-align: center; padding: 16px 0; }
 
-/* Transparent scrollbars (table + chart) */
-.table-wrap,
-.chart-scroll {
+/* Chart panel: window controls + fixed-height chart */
+.chart-wrap { height: 300px; }
+.chart-toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.span-segment { min-height: 34px; --background: transparent; }
+.span-segment ion-segment-button {
+  min-height: 30px; font-size: 12px; text-transform: none;
+  --color-checked: var(--ion-color-primary);
+  --indicator-color: color-mix(in srgb, var(--ion-color-primary) 14%, transparent);
+}
+.nav-row { display: flex; align-items: center; gap: 6px; }
+.range-text {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  text-align: center; font-size: 12px; color: var(--ion-color-medium);
+}
+.nav-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 8px; font-size: 16px; flex-shrink: 0;
+  background: transparent; color: var(--ion-color-primary);
+  border: 1px solid var(--ion-border-color, #e5e5e5);
+}
+.nav-btn:disabled { opacity: 0.35; }
+.nav-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ion-color-primary) 30%, transparent);
+}
+.live-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  background: var(--ion-color-primary); animation: pulse 1.6s infinite;
+}
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) {
+  .live-dot { animation: none; }
+}
+
+/* Transparent scrollbars (table) */
+.table-wrap {
   scrollbar-width: thin; /* Firefox */
   scrollbar-color: color-mix(in srgb, var(--ion-color-medium) 40%, transparent) transparent;
 }
-.table-wrap::-webkit-scrollbar,
-.chart-scroll::-webkit-scrollbar {
+.table-wrap::-webkit-scrollbar {
   width: 6px;
   height: 6px;
   background: transparent;
 }
 .table-wrap::-webkit-scrollbar-track,
-.chart-scroll::-webkit-scrollbar-track,
-.table-wrap::-webkit-scrollbar-corner,
-.chart-scroll::-webkit-scrollbar-corner {
+.table-wrap::-webkit-scrollbar-corner {
   background: transparent;
 }
-.table-wrap::-webkit-scrollbar-thumb,
-.chart-scroll::-webkit-scrollbar-thumb {
+.table-wrap::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--ion-color-medium) 40%, transparent);
   border-radius: 999px;
 }

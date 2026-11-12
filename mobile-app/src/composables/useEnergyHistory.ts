@@ -1,4 +1,3 @@
-
 import { ref, computed } from 'vue';
 
 export interface EnergyPoint {
@@ -31,7 +30,6 @@ const dayKey = (ms: number) => {
 async function queryRawReadings(
   householdId: string
 ): Promise<EnergyHubReading[]> {
-
   const response = await fetch(
     `${ENERGYHUB_URL}/energy/${encodeURIComponent(householdId)}?from=${RANGE}`
   );
@@ -55,13 +53,14 @@ export function useEnergyHistory() {
   const error = ref<string | null>(null);
   const selectedDate = ref('');
 
-  async function loadHistory(householdId: string) {
+  // silent = true refreshes the data in the background without showing the spinner
+  async function loadHistory(householdId: string, silent = false) {
     if (!householdId) {
       error.value = 'Household ID is not available';
       return;
     }
 
-    loading.value = true;
+    if (!silent) loading.value = true;
     error.value = null;
 
     try {
@@ -90,7 +89,6 @@ export function useEnergyHistory() {
             second: '2-digit',
           }),
         }));
-
     } catch (err: unknown) {
       console.error('Failed to load energy history', err);
 
@@ -98,9 +96,8 @@ export function useEnergyHistory() {
         err instanceof Error
           ? err.message
           : 'Could not load energy history';
-
     } finally {
-      loading.value = false;
+      if (!silent) loading.value = false;
     }
   }
 

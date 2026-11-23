@@ -1,7 +1,6 @@
 import { createClient } from 'redis';
 import { ethers } from 'ethers';
 import EnergyMintAttestorAbi from './contracts/EnergyMintAttestor.json';
-import { resolveHouseholdIdToAddress } from './claim-utils';
 import deployment from './contracts/contract-address.json';
 
 
@@ -36,7 +35,8 @@ async function processClaim(message: string) {
 		if (previous !== undefined && previous > 0) {
 			const jumpRatio = amount / previous;
 			if (jumpRatio > MAX_JUMP_RATIO) {
-				console.error(`[Attestor 2][REJECTED] Claim amount ${amount} kW is an implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)}). ClaimId=${claimId}, HouseholdId=${householdId}`);
+				console.error(`[Attestor 2][REJECTED] Claim amount ${amount} kW is an implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)}). 
+				ClaimId=${claimId}, HouseholdId=${householdId}`);
 				return reject(claimId, `implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)})`);
 			}
 		}

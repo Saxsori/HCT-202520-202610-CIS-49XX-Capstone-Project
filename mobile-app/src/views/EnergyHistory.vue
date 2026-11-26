@@ -216,7 +216,7 @@ const fmt = (n: number) => Number(n).toFixed(2);
 // ---------------------------------------------------------------------------
 // Chart time window (declared before polling so the timer can read pageOffset)
 // ---------------------------------------------------------------------------
-type Span = '30m' | '1h' | '6h' | '24h' ;
+type Span = '30m' | '1h' | '6h' | '24h' | 'all';
 
 const spanOptions: { value: Span; label: string; ms: number | null }[] = [
   { value: '30m', label: '30m', ms: 30 * 60_000 },

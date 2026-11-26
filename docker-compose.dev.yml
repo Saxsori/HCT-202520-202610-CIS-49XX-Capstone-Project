@@ -2,22 +2,10 @@ x-hardhat-build: &hardhat-build
   context: ./block-chain
   dockerfile: dev.dockerfile
 
-
-
 services:
   hardhat:
-    image: ghcr.io/foundry-rs/foundry:latest
-    user: root
-    entrypoint: ["anvil"]
-    command:
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8545"
-      - --state
-      - /data/chain-state.json
-      - --state-interval
-      - "10"
+    build:
+      <<: *hardhat-build
     ports:
       - "8545:8545"
     networks:
@@ -27,10 +15,10 @@ services:
     environment:
       - NODE_ENV=${NODE_ENV}
     volumes:
-      - chain-data:/data
-    stop_grace_period: 30s
+      - ./block-chain:/app
+      - /app/node_modules
     healthcheck:
-      test: ["CMD-SHELL", "cast chain-id --rpc-url http://localhost:8545"]
+      test: ["CMD-SHELL", "curl -s -X POST -H 'Content-Type: application/json' --data '{\"jsonrpc\":\"2.0\",\"method\":\"eth_chainId\",\"params\":[],\"id\":1}' http://localhost:8545 | grep -q result"]
       interval: 10s
       timeout: 5s
       retries: 5

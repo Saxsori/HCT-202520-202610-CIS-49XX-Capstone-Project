@@ -267,7 +267,7 @@ const chartOptions = computed(() => {
           showLabels.value &&
           ctx.raw !== null &&
           !(ctx.datasetIndex === 1 && ctx.dataIndex === join.value),
-        anchor: 'end',
+        anchor: 'end' as const,
         align: (ctx: any) => ctx.raw >= 0 ? 'top' : 'bottom',
         color: text,
         font: { size: 9, weight: 600 },

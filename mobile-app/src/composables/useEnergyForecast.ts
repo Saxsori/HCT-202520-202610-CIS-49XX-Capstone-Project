@@ -343,7 +343,7 @@ export function useEnergyForecast() {
           accuracy.value =
             result !== null &&
             result !== undefined &&
-            result !== '' &&
+            Number.isFinite(result) &&
             Number.isFinite(parsedAccuracy) &&
             parsedAccuracy >= 0 &&
             parsedAccuracy <= 100

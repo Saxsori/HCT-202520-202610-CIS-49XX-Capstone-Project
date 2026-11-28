@@ -1,6 +1,6 @@
 import { ethers } from 'ethers';
 import axios, { AxiosInstance } from 'axios';
-import { WalletUser } from '../types/admin.types';
+import { WalletUser } from './types/admin.types';
 
 
 export function currentEpoch(intervalSeconds = 30): number {

@@ -5,10 +5,8 @@
 		"build": "tsc",
 		"start:attestor-1": "node dist/attestor-1.js",
 		"start:attestor-2": "node dist/attestor-2.js",
-		"start:attestor-3": "node dist/attestor-3.js",
 		"dev:attestor-1": "ts-node-dev --respawn --transpile-only src/attestor-1.ts",
-		"dev:attestor-2": "ts-node-dev --respawn --transpile-only src/attestor-2.ts",
-		"dev:attestor-3": "ts-node-dev --respawn --transpile-only src/attestor-3.ts"
+		"dev:attestor-2": "ts-node-dev --respawn --transpile-only src/attestor-2.ts"
 	},
 	"dependencies": {
 		"axios": "^1.20.0",

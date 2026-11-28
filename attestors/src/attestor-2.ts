@@ -70,8 +70,20 @@ async function reject(claimId: string, reason: string) {
 
 async function main () {
 	const redisClient = createClient({
-		url: REDIS_URL
+		url: REDIS_URL,
+		socket: {
+			reconnectStrategy: (retries, cause) => {
+				console.error(`[Attestor 2][ERROR] Redis connection failed (attempt ${retries}):`, cause);
+				if (retries >= 10) return new Error('Redis unreachable, giving up');
+				return Math.min(retries * 200, 2000);
+			},
+		},
 	});
+
+	redisClient.on('error', (err) => console.error('[Attestor 2][REDIS ERROR]', err));
+	redisClient.on('reconnecting', () => console.warn('[Attestor 2][REDIS] reconnecting...'));
+	redisClient.on('ready', () => console.log('[Attestor 2][REDIS] ready'));
+
 
 	await redisClient.connect();
 

@@ -1,0 +1,13 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy admin-dash:8000
+}
+
+{$HUB_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy energy-hub:3000
+}

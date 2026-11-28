@@ -1,0 +1,290 @@
+# Production stack. Smart contracts live on Sepolia (no chain container),
+# the mobile app ships as a native iOS build (no web container).
+# Usage:  docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+name: p2p-energy
+
+x-defaults: &defaults
+  restart: unless-stopped
+  init: true            # reaps zombies / forwards signals (replaces tini)
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-attestor: &attestor
+  <<: *defaults
+  build:
+    context: ./attestors
+    dockerfile: Dockerfile
+  image: p2p/attestors:${TAG:-latest}
+  networks:
+    - egress-network
+    - attestor-admin-network
+    - redis-network
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  # ---------------------------------------------------------------- edge
+  proxy:
+    <<: *defaults
+    build:
+      context: ./proxy
+      dockerfile: Dockerfile
+    image: p2p/proxy:${TAG:-latest}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - API_DOMAIN=${API_DOMAIN:?set API_DOMAIN}
+      - HUB_DOMAIN=${HUB_DOMAIN:?set HUB_DOMAIN}
+      - ACME_EMAIL=${ACME_EMAIL:?set ACME_EMAIL}
+    volumes:
+      - caddy-data:/data        # TLS certificates (must persist or you hit Let's Encrypt rate limits)
+      - caddy-config:/config
+    networks:
+      - edge-network
+    depends_on:
+      - admin-dash
+      - energy-hub
+
+  # ---------------------------------------------------------------- data
+  influxdb:
+    <<: *defaults
+    image: influxdb:2.7-alpine
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=${INFLUXDB_MODE:-setup}
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUXDB_USERNAME:?}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASSWORD:?}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG:?}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET:?}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_ADMIN_TOKEN:?}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    networks:
+      - influxdb-network
+    healthcheck:
+      test: ["CMD", "influx", "ping", "--host", "http://localhost:8086"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    <<: *defaults
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - redis-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ---------------------------------------------------------------- services
+  relayer:
+    <<: *defaults
+    build:
+      context: ./relayer
+      dockerfile: Dockerfile
+    image: p2p/relayer:${TAG:-latest}
+    networks:
+      - egress-network
+      - energyhub-relayer-network
+      - relayer-admin-network
+    environment:
+      - NODE_ENV=production
+      - RELAYER_PORT=${RELAYER_PORT:-4000}
+      - RELAYER_API_TOKEN=${RELAYER_API_TOKEN:?}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
+      - RELAYER_PRIVATE_KEY=${WALLET_ADDRESS_R_PRIVATE_KEY:?}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:$${RELAYER_PORT:-4000}/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  energy-hub:
+    <<: *defaults
+    build:
+      context: ./energy-hub
+      dockerfile: Dockerfile
+    image: p2p/energy-hub:${TAG:-latest}
+    networks:
+      - edge-network
+      - egress-network
+      - energyhub-relayer-network
+      - energyhub-admin-network
+      - influxdb-network
+      - redis-network
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      relayer:
+        condition: service_healthy
+        restart: true
+      admin-dash:
+        condition: service_started
+    environment:
+      - NODE_ENV=production
+      - ENERGYHUB_PORT=${ENERGYHUB_PORT:-3000}
+      - ADMIN_API_URL=${ADMIN_API_URL:?}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
+      - ETHEREUM_WS_URL=${ETHEREUM_WS_URL:?}
+      - INFLUXDB_URL=${INFLUXDB_URL:?}
+      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN:?}
+      - INFLUXDB_ORG=${INFLUXDB_ORG:?}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:?}
+      - REDIS_URL=${REDIS_URL:?}
+      - STEP_SECONDS=${STEP_SECONDS}
+      - STEP_CLOSE_DELAY_SECONDS=${STEP_CLOSE_DELAY_SECONDS}
+      - CLAIM_WAIT_SECONDS=${CLAIM_WAIT_SECONDS}
+      - EXPORT_CAP_KWH=${EXPORT_CAP_KWH}
+      - ANALYSIS_WINDOW_DAYS=${ANALYSIS_WINDOW_DAYS}
+      - CO2_EMISSION_FACTOR=${CO2_EMISSION_FACTOR}
+      - CO2_FACTOR_SOURCE=${CO2_FACTOR_SOURCE}
+      - CO2_FACTOR_YEAR=${CO2_FACTOR_YEAR}
+      - TIMESTEP_MINUTES=${TIMESTEP_MINUTES}
+      - RELAYER_API_URL=${RELAYER_API_URL:?}
+      - RELAYER_API_TOKEN=${RELAYER_API_TOKEN:?}
+      - LOCAL_TIMEZONE=${LOCAL_TIMEZONE:-UTC}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:$${ENERGYHUB_PORT:-3000}/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  attestor-1:
+    <<: *attestor
+    command: ["npm", "run", "start:attestor-1"]
+    environment:
+      - NODE_ENV=production
+      - ADMIN_API_URL=${ADMIN_API_URL:?}
+      - REDIS_URL=${REDIS_URL:?}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
+      - WALLET_ADDRESS_1_PRIVATE_KEY=${WALLET_ADDRESS_1_PRIVATE_KEY:?}
+
+  attestor-2:
+    <<: *attestor
+    command: ["npm", "run", "start:attestor-2"]
+    environment:
+      - NODE_ENV=production
+      - ADMIN_API_URL=${ADMIN_API_URL:?}
+      - REDIS_URL=${REDIS_URL:?}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
+      - WALLET_ADDRESS_2_PRIVATE_KEY=${WALLET_ADDRESS_2_PRIVATE_KEY:?}
+
+  admin-dash:
+    <<: *defaults
+    build:
+      context: ./admin
+      dockerfile: Dockerfile
+    image: p2p/admin:${TAG:-latest}
+    networks:
+      - edge-network
+      - egress-network
+      - attestor-admin-network
+      - energyhub-admin-network
+      - relayer-admin-network
+    environment:
+      - ENVIRONMENT=production
+      - ADMIN_USERNAME=${ADMIN_USERNAME:?}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?}
+      - DATABASE_URL=${DATABASE_URL:?}
+      - SECRET_KEY=${SECRET_KEY:?}
+      - ALGORITHM=${ALGORITHM:-HS256}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
+      - REFRESH_TOKEN_EXPIRE_DAYS=${REFRESH_TOKEN_EXPIRE_DAYS}
+      - ENERGYHUB_URL_DOCKER=${ENERGYHUB_URL_DOCKER:?}
+      - ENERGYHUB_URL=${ENERGYHUB_URL:?}
+      - DEPLOYER_PRIVATE_KEY=${DEPLOYER_PRIVATE_KEY:?}
+      - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
+      - WALLET_SIGNATURE_MESSAGE=${WALLET_SIGNATURE_MESSAGE:?}
+      - IONIC_URL=${IONIC_URL:-capacitor://localhost}
+      - VITE_URL=${VITE_URL:?}
+      - WEB_SQLITE_URL=${WEB_SQLITE_URL:-http://localhost:8080}
+      - LOCAL_TIMEZONE=${LOCAL_TIMEZONE:-UTC}
+    volumes:
+      - sqlite-data:/app/db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  energy-forecast:
+    <<: *defaults
+    build:
+      context: ./energy-forecast
+      dockerfile: Dockerfile
+    image: p2p/energy-forecast:${TAG:-latest}
+    networks:
+      - influxdb-network
+      - redis-network
+      - edge-network
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - INFLUXDB_URL=${INFLUXDB_URL:?}
+      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN:?}
+      - INFLUXDB_ORG=${INFLUXDB_ORG:?}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:?}
+      - REDIS_URL=${REDIS_URL:?}
+    volumes:
+      - forecast-cache:/app/.cache    # downloaded Chronos model, survives restarts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8001), 3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  edge-network:            # proxy <-> public-facing services
+    driver: bridge
+  egress-network:          # services that must reach the Sepolia RPC (needs internet, so NOT internal)
+    driver: bridge
+  influxdb-network:
+    driver: bridge
+    internal: true
+  redis-network:
+    driver: bridge
+    internal: true
+  relayer-admin-network:
+    driver: bridge
+    internal: true
+  attestor-admin-network:
+    driver: bridge
+    internal: true
+  energyhub-admin-network:
+    driver: bridge
+    internal: true
+  energyhub-relayer-network:
+    driver: bridge
+    internal: true
+
+volumes:
+  influxdb-data:
+  influxdb-config:
+  sqlite-data:
+  redis-data:
+  forecast-cache:
+  caddy-data:
+  caddy-config:

@@ -2,7 +2,7 @@ import { createServer } from 'http';
 import { initWebSocket } from './sockets';
 import { runMatchingEngine } from './services/matching.service';
 import { startMintExecutionListener,  startMintApproverListener, startTokenMintListener } from './listeners/mint.listener';
-import { energyhubSigner, provider, eventProvider } from './repositories/blockchain.repository';
+import { provider, eventProvider } from './repositories/blockchain.repository';
 import { pingInflux } from './repositories/influx.repository';
 import { env } from './config/env';
 import { app } from './app';
@@ -49,7 +49,6 @@ function startChainWatchdog() {
 			const current = await provider.getBlockNumber();
 			if (current < lastSeenBlock) {
 				console.error('[Watchdog] chain was reset, exiting so Docker restarts the energyhub');
-				energyhubSigner.reset();
 				process.exit(1);
 			}
 			lastSeenBlock = current;
@@ -92,14 +91,12 @@ async function startServer() {
 
 	runMatchingEngine().catch(err => {
 		console.log('[EnergyHub]Fatal error in matching engine:', err);
-		energyhubSigner.reset();
 		process.exit(1);
 	});
 }
 
 
 startServer().catch(err => {
-	energyhubSigner.reset();
 	console.error('Fatal error starting server:', err);
 	process.exit(1);
 });

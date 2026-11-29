@@ -1,4 +1,5 @@
 {
+	# the contact address for Let's Encrypt
 	email {$ACME_EMAIL}
 }
 
@@ -8,6 +9,12 @@
 }
 
 {$HUB_DOMAIN} {
+	# compresses responses
 	encode zstd gzip
 	reverse_proxy energy-hub:3000
+}
+
+{$FORECAST_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy energy-forecast:8001
 }

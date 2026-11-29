@@ -1,6 +1,6 @@
 {
-	"energyhub_url": "${ENERGYHUB_URL_DOCKER:-http://energy-hub:3000}/energy",
-	"admin_url": "${ADMIN_API_URL:-http://admin-dash:8000}",
+	"energyhub_url": "${DOCKER_ENERGYHUB_URL:-http://energy-hub:3000}/energy",
+	"admin_url": "${DOCKER_ADMIN_API_URL:-http://admin-dash:8000}",
 	"wallet_connect_path": "/api/wallet/connect",
 	"signature_message": "${WALLET_SIGNATURE_MESSAGE}",
 

@@ -18,7 +18,7 @@ templates = Jinja2Templates(directory="templates")
 
 
 def get_settlement_service(db: Session = Depends(get_db)) -> SettlementService:
-	return SettlementService(UserRepository(db), settings.ENERGYHUB_URL_DOCKER, tz_name=settings.LOCAL_TIMEZONE)
+	return SettlementService(UserRepository(db), settings.DOCKER_ENERGYHUB_URL, tz_name=settings.LOCAL_TIMEZONE)
 
 
 @router.get("/settlements", response_class=HTMLResponse)

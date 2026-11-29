@@ -25,7 +25,7 @@ class DockerManager:
     IMAGE_NAME = "hct-202520-202610-cis-49xx-capstone-project_household-simulator:latest"
     NETWORK_NAME = "hct-202520-202610-cis-49xx-capstone-project_energyhub-simulator-network"
     DOCKERFILE_PATH = "./simulator/dev.dockerfile"
-    DEFAULT_ENERGYHUB = f"{settings.ENERGYHUB_URL_DOCKER}/energy"
+    DEFAULT_ENERGYHUB = f"{settings.DOCKER_ENERGYHUB_URL}/energy"
 
     def _run(self, cmd, description):
         print(f">>> {description} ...")
@@ -91,7 +91,7 @@ class DockerManager:
             "-e",
             f"HOUSEHOLD_TYPE={household_type}",
             "-e",
-            f"ENERGYHUB_URL_DOCKER={energyhub_url}",
+            f"DOCKER_ENERGYHUB_URL={energyhub_url}",
             "-e",
             f"SEND_INTERVAL_SECONDS={interval}",
             self.IMAGE_NAME,

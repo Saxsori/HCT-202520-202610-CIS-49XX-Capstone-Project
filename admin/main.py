@@ -16,7 +16,12 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.VITE_URL, settings.IONIC_URL, settings.WEB_SQLITE_URL, settings.ENERGYHUB_URL],
+    allow_origins=[
+		# settings.VITE_URL,
+		settings.IONIC_URL,
+		settings.WEB_SQLITE_URL,
+		settings.ENERGYHUB_URL
+	],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

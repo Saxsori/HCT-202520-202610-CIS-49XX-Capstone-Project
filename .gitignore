@@ -6,4 +6,5 @@ outputs/
 *log*
 node_modules/
 dist/
-.env.production
+.env.prod
+.env.dev

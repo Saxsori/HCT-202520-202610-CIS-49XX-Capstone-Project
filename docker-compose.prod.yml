@@ -1,24 +1,22 @@
-# Production stack. Smart contracts live on Sepolia (no chain container),
-# the mobile app ships as a native iOS build (no web container).
-# Usage:  docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 name: p2p-energy
 
 x-defaults: &defaults
   restart: unless-stopped
   init: true            # reaps zombies / forwards signals (replaces tini)
   security_opt:
-    - no-new-privileges:true
-  logging:
+    - no-new-privileges:true  # prevents processes inside the container from gaining extra privileges
+  logging: # enables log rotation—caps each log file at 10 MB and keeps at most 5 rotated files, so container logs never fill up your server's disk
     driver: json-file
     options:
       max-size: "10m"
       max-file: "5"
 
+
 x-attestor: &attestor
   <<: *defaults
   build:
     context: ./attestors
-    dockerfile: Dockerfile
+    dockerfile: prod.dockerfile
   image: p2p/attestors:${TAG:-latest}
   networks:
     - egress-network
@@ -28,32 +26,32 @@ x-attestor: &attestor
     redis:
       condition: service_healthy
 
-services:
-  # ---------------------------------------------------------------- edge
-  proxy:
-    <<: *defaults
-    build:
-      context: ./proxy
-      dockerfile: Dockerfile
-    image: p2p/proxy:${TAG:-latest}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      - API_DOMAIN=${API_DOMAIN:?set API_DOMAIN}
-      - HUB_DOMAIN=${HUB_DOMAIN:?set HUB_DOMAIN}
-      - ACME_EMAIL=${ACME_EMAIL:?set ACME_EMAIL}
-    volumes:
-      - caddy-data:/data        # TLS certificates (must persist or you hit Let's Encrypt rate limits)
-      - caddy-config:/config
-    networks:
-      - edge-network
-    depends_on:
-      - admin-dash
-      - energy-hub
 
-  # ---------------------------------------------------------------- data
+services:
+  # proxy:
+  #   <<: *defaults
+  #   build:
+  #     context: ./proxy
+  #     dockerfile: Dockerfile
+  #   image: p2p/proxy:${TAG:-latest}
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #     - "443:443/udp"
+  #   environment:
+  #     - API_DOMAIN=${API_DOMAIN:?set API_DOMAIN}
+  #     - HUB_DOMAIN=${HUB_DOMAIN:?set HUB_DOMAIN}
+  #     - ACME_EMAIL=${ACME_EMAIL:?set ACME_EMAIL}
+  #   volumes:
+  #     - caddy-data:/data        # TLS certificates (must persist or you hit Let's Encrypt rate limits)
+  #     - caddy-config:/config
+  #   networks:
+  #     - edge-network
+  #   depends_on:
+  #     - admin-dash
+  #     - energy-hub
+
+  # ---------------------------------------------------------------- data stores
   influxdb:
     <<: *defaults
     image: influxdb:2.7-alpine
@@ -63,7 +61,7 @@ services:
       - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASSWORD:?}
       - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG:?}
       - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET:?}
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_ADMIN_TOKEN:?}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_TOKEN:?}
     volumes:
       - influxdb-data:/var/lib/influxdb2
       - influxdb-config:/etc/influxdb2
@@ -90,12 +88,12 @@ services:
       timeout: 3s
       retries: 5
 
-  # ---------------------------------------------------------------- services
+  # ---------------------------------------------------------------- internal services
   relayer:
     <<: *defaults
     build:
       context: ./relayer
-      dockerfile: Dockerfile
+      dockerfile: prod.dockerfile
     image: p2p/relayer:${TAG:-latest}
     networks:
       - egress-network
@@ -106,7 +104,7 @@ services:
       - RELAYER_PORT=${RELAYER_PORT:-4000}
       - RELAYER_API_TOKEN=${RELAYER_API_TOKEN:?}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
-      - RELAYER_PRIVATE_KEY=${WALLET_ADDRESS_R_PRIVATE_KEY:?}
+      - RELAYER_PRIVATE_KEY=${PRIVATE_KEY_R:?}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:$${RELAYER_PORT:-4000}/health || exit 1"]
       interval: 10s
@@ -118,7 +116,7 @@ services:
     <<: *defaults
     build:
       context: ./energy-hub
-      dockerfile: Dockerfile
+      dockerfile: prod.dockerfile
     image: p2p/energy-hub:${TAG:-latest}
     networks:
       - edge-network
@@ -140,11 +138,11 @@ services:
     environment:
       - NODE_ENV=production
       - ENERGYHUB_PORT=${ENERGYHUB_PORT:-3000}
-      - ADMIN_API_URL=${ADMIN_API_URL:?}
+      - DOCKER_ADMIN_API_URL=${DOCKER_ADMIN_API_URL:?}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
       - ETHEREUM_WS_URL=${ETHEREUM_WS_URL:?}
       - INFLUXDB_URL=${INFLUXDB_URL:?}
-      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN:?}
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:?}
       - INFLUXDB_ORG=${INFLUXDB_ORG:?}
       - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:?}
       - REDIS_URL=${REDIS_URL:?}
@@ -172,26 +170,26 @@ services:
     command: ["npm", "run", "start:attestor-1"]
     environment:
       - NODE_ENV=production
-      - ADMIN_API_URL=${ADMIN_API_URL:?}
+      - DOCKER_ADMIN_API_URL=${DOCKER_ADMIN_API_URL:?}
       - REDIS_URL=${REDIS_URL:?}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
-      - WALLET_ADDRESS_1_PRIVATE_KEY=${WALLET_ADDRESS_1_PRIVATE_KEY:?}
+      - WALLET_ADDRESS_1_PRIVATE_KEY=${PRIVATE_KEY_1:?}
 
   attestor-2:
     <<: *attestor
     command: ["npm", "run", "start:attestor-2"]
     environment:
       - NODE_ENV=production
-      - ADMIN_API_URL=${ADMIN_API_URL:?}
+      - DOCKER_ADMIN_API_URL=${DOCKER_ADMIN_API_URL:?}
       - REDIS_URL=${REDIS_URL:?}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
-      - WALLET_ADDRESS_2_PRIVATE_KEY=${WALLET_ADDRESS_2_PRIVATE_KEY:?}
+      - WALLET_ADDRESS_2_PRIVATE_KEY=${PRIVATE_KEY_2:?}
 
   admin-dash:
     <<: *defaults
     build:
       context: ./admin
-      dockerfile: Dockerfile
+      dockerfile: prod.dockerfile
     image: p2p/admin:${TAG:-latest}
     networks:
       - edge-network
@@ -208,13 +206,13 @@ services:
       - ALGORITHM=${ALGORITHM:-HS256}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
       - REFRESH_TOKEN_EXPIRE_DAYS=${REFRESH_TOKEN_EXPIRE_DAYS}
-      - ENERGYHUB_URL_DOCKER=${ENERGYHUB_URL_DOCKER:?}
+      - DOCKER_ENERGYHUB_URL=${DOCKER_ENERGYHUB_URL:?}
       - ENERGYHUB_URL=${ENERGYHUB_URL:?}
       - DEPLOYER_PRIVATE_KEY=${DEPLOYER_PRIVATE_KEY:?}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
       - WALLET_SIGNATURE_MESSAGE=${WALLET_SIGNATURE_MESSAGE:?}
       - IONIC_URL=${IONIC_URL:-capacitor://localhost}
-      - VITE_URL=${VITE_URL:?}
+      # - VITE_URL=${VITE_URL:?}
       - WEB_SQLITE_URL=${WEB_SQLITE_URL:-http://localhost:8080}
       - LOCAL_TIMEZONE=${LOCAL_TIMEZONE:-UTC}
     volumes:
@@ -230,7 +228,7 @@ services:
     <<: *defaults
     build:
       context: ./energy-forecast
-      dockerfile: Dockerfile
+      dockerfile: prod.dockerfile
     image: p2p/energy-forecast:${TAG:-latest}
     networks:
       - influxdb-network
@@ -243,7 +241,7 @@ services:
         condition: service_healthy
     environment:
       - INFLUXDB_URL=${INFLUXDB_URL:?}
-      - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN:?}
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:?}
       - INFLUXDB_ORG=${INFLUXDB_ORG:?}
       - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:?}
       - REDIS_URL=${REDIS_URL:?}

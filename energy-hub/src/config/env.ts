@@ -9,7 +9,7 @@ export const env = {
 	epochIntervalSeconds: Number(process.env.EPOCH_INTERVAL_SECONDS ?? 10),
 	ethereumRpcUrl: required('ETHEREUM_RPC_URL'),
 	ethereumWsUrl: required('ETHEREUM_WS_URL'),
-	adminApiUrl: required('ADMIN_API_URL'),
+	adminApiUrl: required('DOCKER_ADMIN_API_URL'),
 	redisUrl: required('REDIS_URL'),
 	influxDbUrl: required('INFLUXDB_URL'),
 	influxDbToken: required('INFLUXDB_TOKEN'),

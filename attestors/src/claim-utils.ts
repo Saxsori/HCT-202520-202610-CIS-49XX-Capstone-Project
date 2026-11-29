@@ -14,9 +14,9 @@ export function computeClaimId(householdId: string, epoch: number): string {
 }
 
 export async function resolveHouseholdIdToAddress(householdId: string): Promise<WalletUser> {
-	const apiUrl = process.env.ADMIN_API_URL;
+	const apiUrl = process.env.DOCKER_ADMIN_API_URL;
 	if (!apiUrl) {
-		throw new Error('ADMIN_API_URL is not defined');
+		throw new Error('DOCKER_ADMIN_API_URL is not defined');
 	}
 	const axiosInstance: AxiosInstance = axios.create({
 		baseURL: apiUrl,

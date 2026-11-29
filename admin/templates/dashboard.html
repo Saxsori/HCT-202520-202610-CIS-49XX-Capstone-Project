@@ -10,7 +10,7 @@
 {% block title %}System Dashboard{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
+<link rel="stylesheet" href="/admin/static/css/dashboard.css">
 {% endblock %}
 
 {% block content %}
@@ -21,7 +21,7 @@
   </div>
   <div class="page-actions">
     <button class="btn">⚠ Outage Mode</button>
-    <a class="btn" href="/systemMetrics">Claims &amp; Metrics →</a>
+    <a class="btn" href="/admin/systemMetrics">Claims &amp; Metrics →</a>
     <button class="btn primary">↓ Export Report</button>
   </div>
 </div>
@@ -245,5 +245,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{{ url_for('static', path='js/dashboard.js') }}"></script>
+<script src="/admin/static/js/dashboard.js"></script>
 {% endblock %}

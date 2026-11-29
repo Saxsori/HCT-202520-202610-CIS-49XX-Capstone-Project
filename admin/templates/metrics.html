@@ -27,8 +27,8 @@
 {% block title %}System Metrics{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', path='css/metrics.css') }}">
+<link rel="stylesheet" href="/admin/static/css/dashboard.css">
+<link rel="stylesheet" href="/admin/static/css/metrics.css">
 {% endblock %}
 
 {% block content %}
@@ -38,8 +38,8 @@
     <div class="page-sub">Admin · {{ today }} · Evidence for the three project claims</div>
   </div>
   <div class="page-actions">
-    <a class="btn" href="/systemMetrics">↻ Refresh</a>
-    <a class="btn primary" href="/metrics">↓ Raw JSON</a>
+    <a class="btn" href="/admin/systemMetrics">↻ Refresh</a>
+    <a class="btn primary" href="/admin/metrics">↓ Raw JSON</a>
   </div>
 </div>
 

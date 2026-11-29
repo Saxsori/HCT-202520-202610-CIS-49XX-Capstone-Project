@@ -28,28 +28,29 @@ x-attestor: &attestor
 
 
 services:
-  # proxy:
-  #   <<: *defaults
-  #   build:
-  #     context: ./proxy
-  #     dockerfile: Dockerfile
-  #   image: p2p/proxy:${TAG:-latest}
-  #   ports:
-  #     - "80:80"
-  #     - "443:443"
-  #     - "443:443/udp"
-  #   environment:
-  #     - API_DOMAIN=${API_DOMAIN:?set API_DOMAIN}
-  #     - HUB_DOMAIN=${HUB_DOMAIN:?set HUB_DOMAIN}
-  #     - ACME_EMAIL=${ACME_EMAIL:?set ACME_EMAIL}
-  #   volumes:
-  #     - caddy-data:/data        # TLS certificates (must persist or you hit Let's Encrypt rate limits)
-  #     - caddy-config:/config
-  #   networks:
-  #     - edge-network
-  #   depends_on:
-  #     - admin-dash
-  #     - energy-hub
+  proxy:
+    <<: *defaults
+    build:
+      context: ./proxy
+      dockerfile: dockerfile
+    image: p2p/proxy:${TAG:-latest}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - DOMAIN=${DOMAIN:?set DOMAIN}
+      - ACME_EMAIL=${ACME_EMAIL:?set ACME_EMAIL}
+      - HUB_API_TOKEN=${HUB_API_TOKEN:?set HUB_API_TOKEN}
+      - FORECAST_API_TOKEN=${FORECAST_API_TOKEN:?set FORECAST_API_TOKEN}
+    volumes:
+      - caddy-data:/data        # TLS certificates (must persist or you hit Let's Encrypt rate limits)
+      - caddy-config:/config
+    networks:
+      - edge-network
+    depends_on:
+      - admin-dash
+      - energy-hub
 
   # ---------------------------------------------------------------- data stores
   influxdb:
@@ -211,9 +212,9 @@ services:
       - DEPLOYER_PRIVATE_KEY=${DEPLOYER_PRIVATE_KEY:?}
       - ETHEREUM_RPC_URL=${ETHEREUM_RPC_URL:?}
       - WALLET_SIGNATURE_MESSAGE=${WALLET_SIGNATURE_MESSAGE:?}
-      - IONIC_URL=${IONIC_URL:-capacitor://localhost}
+      # - IONIC_URL=${IONIC_URL:-capacitor://localhost}
       # - VITE_URL=${VITE_URL:?}
-      - WEB_SQLITE_URL=${WEB_SQLITE_URL:-http://localhost:8080}
+      # - WEB_SQLITE_URL=${WEB_SQLITE_URL:-http://localhost:8080}
       - LOCAL_TIMEZONE=${LOCAL_TIMEZONE:-UTC}
     volumes:
       - sqlite-data:/app/db

@@ -16,8 +16,8 @@ class Settings(BaseSettings):
 	ETHEREUM_RPC_URL: str
 	WALLET_SIGNATURE_MESSAGE: str
 	# VITE_URL: str
-	IONIC_URL: str
-	WEB_SQLITE_URL: str
+	# IONIC_URL: str
+	# WEB_SQLITE_URL: str
 	ENERGYHUB_URL: str
 	ADMIN_USERNAME: str
 	ADMIN_PASSWORD: str

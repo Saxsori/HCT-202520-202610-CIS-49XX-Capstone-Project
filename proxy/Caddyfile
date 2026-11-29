@@ -1,20 +1,55 @@
 {
 	# the contact address for Let's Encrypt
 	email {$ACME_EMAIL}
+	local_certs
 }
 
-{$API_DOMAIN} {
-	encode zstd gzip
-	reverse_proxy admin-dash:8000
-}
-
-{$HUB_DOMAIN} {
+{$DOMAIN} {
 	# compresses responses
 	encode zstd gzip
-	reverse_proxy energy-hub:3000
-}
 
-{$FORECAST_DOMAIN} {
-	encode zstd gzip
-	reverse_proxy energy-forecast:8001
+	# Convenience redirects
+	redir / /admin/
+	redir /admin /admin/   # trailing slash needed to avoid falling to 404
+
+	# handle_path. removes the matched prefix before passing the request on.
+
+	# Admin dashboard pages: /admin/... (prefix removed before forwarding)
+	handle_path /admin/* {
+		reverse_proxy admin-dash:8000
+	}
+
+
+	# Energy Hub: /api/hub/...  (prefix removed before forwarding)
+	handle_path /api/hub/* {
+		@hub_no_token not header X-API-Token {$HUB_API_TOKEN}
+		respond @hub_no_token "Unauthorized" 401
+		reverse_proxy energy-hub:3000
+	}
+
+
+	# @name is a label for a group of requests, called a named matcher
+	# Energy Forecast: /api/forecast/... and /api/community/...
+	@forecast path /api/forecast/* /api/community/*
+	handle @forecast {
+		@forecast_no_token not header X-API-Token {$FORECAST_API_TOKEN}
+		respond @forecast_no_token "Unauthorized" 401
+		reverse_proxy energy-forecast:8001
+	}
+
+
+	# a named matcher, but with several lines. All lines must be true at the same time:
+	# Admin's own API (login, wallet, auth, user...) = every other /api path
+	@admin_api {
+		path /api/*
+		not path /api/hub/* /api/forecast/* /api/community/*
+	}
+	handle @admin_api {
+		reverse_proxy admin-dash:8000
+	}
+
+	# Everything else: admin (dashboard pages + its own /api routes)
+	handle {
+		respond "Not found" 404
+	}
 }

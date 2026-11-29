@@ -18,8 +18,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
 		# settings.VITE_URL,
-		settings.IONIC_URL,
-		settings.WEB_SQLITE_URL,
+		# settings.IONIC_URL,
+		# settings.WEB_SQLITE_URL,
 		settings.ENERGYHUB_URL
 	],
     allow_credentials=True,
@@ -42,7 +42,7 @@ def health():
 
 @app.exception_handler(AdminAuthRedirect)
 def admin_auth_redirect_handler(request: Request, exc: AdminAuthRedirect):
-	return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+	return RedirectResponse(url="/admin/", status_code=status.HTTP_302_FOUND)
 
 
 app.include_router(home.router)

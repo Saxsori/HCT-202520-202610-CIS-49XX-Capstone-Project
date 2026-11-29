@@ -4,8 +4,8 @@
     <title>Register</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', path='css/theme.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', path='css/register.css') }}">
+	<link rel="stylesheet" href="/admin/static/css/theme.css">
+	<link rel="stylesheet" href="/admin/static/css/register.css">
 </head>
 <body>
     <div class="card">
@@ -16,7 +16,7 @@
             <div class="server-err">{{ error }}</div>
         {% endif %}
 
-        <form method="post" action="/registerForm" novalidate id="registerForm">
+        <form method="post" action="/admin/registerForm" novalidate id="registerForm">
             <div class="field">
                 <label class="lbl">First name</label>
                 <input type="text" name="firstName" id="firstName" placeholder="Jane" required>
@@ -55,6 +55,7 @@
         </form>
     </div>
 
-    <script src="{{ url_for('static', path='js/register.js') }}"></script>
+	<script src="/admin/static/js/register.js"></script>
+
 </body>
 </html>

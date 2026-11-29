@@ -3,7 +3,7 @@
 {% block title %}Manage Households{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', path='css/manage.css') }}">
+<link rel="stylesheet" href="/admin/static/css/manage.css">
 {% endblock %}
 
 {% block content %}
@@ -18,7 +18,7 @@
     </div>
   </div>
   <div class="page-actions">
-    <a href="/registerHousehold" class="btn primary">+ Register a new Household</a>
+    <a href="/admin/registerHousehold" class="btn primary">+ Register a new Household</a>
   </div>
 </div>
 
@@ -143,5 +143,5 @@
 
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="{{ url_for('static', path='js/manage.js') }}"></script>
+<script src="/admin/static/js/manage.js"></script>
 {% endblock %}

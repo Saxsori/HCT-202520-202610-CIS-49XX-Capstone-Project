@@ -18,7 +18,7 @@ async function handleLogin() {
     if (response.ok && data.success) {
       msg.className = 'message success';
       msg.textContent = '✓ Access granted. Redirecting to system dashboard…';
-      setTimeout(() => window.location.href = '/systemDashboard', 1500);
+      setTimeout(() => window.location.href = '/admin/systemDashboard', 1500);
     } else {
       msg.className = 'message error';
       msg.textContent = '✗ ' + (data.detail || 'Invalid credentials.');

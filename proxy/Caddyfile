@@ -24,7 +24,7 @@
 	handle_path /api/hub/* {
 		@hub_no_token not header X-API-Token {$HUB_API_TOKEN}
 		respond @hub_no_token "Unauthorized" 401
-		reverse_proxy energy-hub:3000
+		reverse_proxy energy-hub:3300
 	}
 
 

@@ -11,3 +11,8 @@ __pycache__
 .venv
 db/*.db
 coverage
+.env
+data/
+*.ckpt
+*.safetensors
+.cache

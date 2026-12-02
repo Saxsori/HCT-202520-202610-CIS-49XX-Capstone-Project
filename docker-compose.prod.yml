@@ -147,6 +147,7 @@ services:
       - energyhub-admin-network
       - influxdb-network
       - redis-network
+      - energyhub-simulator-network
     depends_on:
       influxdb:
         condition: service_healthy

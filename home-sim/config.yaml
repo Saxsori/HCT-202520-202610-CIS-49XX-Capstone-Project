@@ -2,14 +2,7 @@
 # Precedence: CLI flags > environment variables > this file > defaults.
 
 energyhub:
-  # REQUIRED. Or set the ENERGYHUB_URL environment variable (e.g. in .env), which wins over this.
-  # The simulator joins the Docker network `energyhub-simulator-network`, so use the energyhub's
-  # container (or service) name as the host, not localhost: http://<name>:<port>/<path>
-  url: "http://energy-hub:3000/energy"
-  # Prefer the ENERGYHUB_TOKEN environment variable (in .env) over putting secrets here.
-  token: ""
-  timeout: 10        # seconds per request
-  retries: 3         # attempts per data point before it is written to failed_path
+  url: "http://energy-hub:3300/energy"                   # set by ENERGYHUB_URL in docker-compose.yaml
 
 # Households to simulate. Each `id` is sent to the energyhub as `householdId`.
 #   type: consumer  -> load only (generation is always 0)

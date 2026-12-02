@@ -60,6 +60,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
+import axios from 'axios';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonPage, IonInput, IonItem, IonButton, IonSpinner } from '@ionic/vue';
 import { useAuth } from '@/composables/useAuth';
 
@@ -72,15 +73,35 @@ const loading = ref(false);
 const errorMessage = ref('');
 
 const submit = async () => {
+	if (loading.value) return;
+
+	if (!householdId.value.trim() || !password.value) {
+		errorMessage.value = 'Please enter your household ID and password';
+		return;
+	}
+
 	loading.value = true;
 	errorMessage.value = '';
 
 	try {
-		// TODO: Replace 'device-id-placeholder' with actual device ID (e.g., from Capacitor Device plugin) if needed for your authentication flow
-		await login(householdId.value, password.value, 'device-id-placeholder'); // Replace with actual device ID if needed
-		router.push('/home');
+		// TODO: replace with the real device ID (e.g. Capacitor Device plugin)
+		await login(householdId.value.trim(), password.value, 'device-id-placeholder');
+		await router.replace('/home'); // replace so Back doesn't return to the login page
 	} catch (error) {
-		errorMessage.value = 'An error occurred during login';
+		if (axios.isAxiosError(error)) {
+			if (!error.response) {
+				errorMessage.value = 'Cannot reach the server. Please check your connection.';
+			} else if (error.response.status === 401) {
+				errorMessage.value = 'Invalid household ID or password';
+			} else if (error.response.status === 422) {
+				errorMessage.value = 'Please check the details you entered';
+			} else {
+				errorMessage.value = error.response.data?.detail ?? 'Login failed. Please try again.';
+			}
+		} else {
+			errorMessage.value = 'Login succeeded but your profile could not be loaded.';
+		}
+		console.error('Login error:', error);
 	} finally {
 		loading.value = false;
 	}

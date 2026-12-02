@@ -51,6 +51,27 @@ services:
     depends_on:
       - admin-dash
       - energy-hub
+  
+  docker-proxy:
+    <<: *defaults
+    image: tecnativa/docker-socket-proxy:latest
+    environment:
+      CONTAINERS: 1
+      POST: 1
+      DELETE: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      ALLOW_RESTARTS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker-api-network
+
+  household-simulator:
+    build:
+      context: ./admin/simulator
+      dockerfile: dev.dockerfile
+    image: hct-202520-202610-cis-49xx-capstone-project_household-simulator:latest
 
   # ---------------------------------------------------------------- data stores
   influxdb:
@@ -192,14 +213,17 @@ services:
       context: ./admin
       dockerfile: prod.dockerfile
     image: p2p/admin:${TAG:-latest}
-    user: root
     networks:
       - edge-network
       - egress-network
       - attestor-admin-network
       - energyhub-admin-network
       - relayer-admin-network
+      - docker-api-network
+    depends_on:
+      - docker-proxy
     environment:
+      - DOCKER_HOST=${DOCKER_HOST}
       - ENVIRONMENT=production
       - ADMIN_USERNAME=${ADMIN_USERNAME:?}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?}
@@ -219,7 +243,6 @@ services:
       - LOCAL_TIMEZONE=${LOCAL_TIMEZONE:-UTC}
     volumes:
       - sqlite-data:/app/db
-      - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 3)"]
       interval: 15s
@@ -279,6 +302,11 @@ networks:
     internal: true
   energyhub-relayer-network:
     driver: bridge
+    internal: true
+  docker-api-network:
+    internal: true
+  energyhub-simulator-network:
+    name: hct-202520-202610-cis-49xx-capstone-project_energyhub-simulator-network
     internal: true
 
 volumes:

@@ -46,15 +46,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue';
+import { computed, reactive, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import {
 	IonPage, IonContent, IonCard, IonCardContent, IonButton, IonToggle,
 	IonList, IonItem, IonLabel, toastController,
 } from '@ionic/vue';
+import { useOnboarding } from '../composables/useOnboarding';
 import MainHeader from '@/components/MainHeader.vue';
 import WalletConnectButton from '@/components/WalletConnectButton.vue';
 import { useAuth } from '@/composables/useAuth';
+import { useWallet } from '@/composables/useWallet';
+
+
+const { approveTokensForTrading, checkAllowance} = useOnboarding();
+const { connect } = useWallet();
 
 const { user, logout } = useAuth();
 const router = useRouter();
@@ -79,6 +85,19 @@ async function onSignOut() {
 	await logout();
 	router.replace('/login');
 }
+
+onMounted(async () => {
+	console.log('onMounted fired');
+	try {
+		await connect();
+		console.log('connected');
+
+		const result = await checkAllowance();
+		console.log('approved allowance', result);
+	} catch (err) {
+		console.error('allowance check failed', err);
+	}
+});
 </script>
 
 <style scoped>

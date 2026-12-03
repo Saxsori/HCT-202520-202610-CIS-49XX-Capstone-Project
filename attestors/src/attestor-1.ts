@@ -19,7 +19,7 @@ const provider = new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL!);
 const baseWallet = new ethers.Wallet(process.env.WALLET_ADDRESS_1_PRIVATE_KEY!, provider);
 const wallet = new ethers.NonceManager(baseWallet);
 
-const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi.abi, wallet);
+const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi, wallet);
 
 let queue: Promise<void> = Promise.resolve();
 

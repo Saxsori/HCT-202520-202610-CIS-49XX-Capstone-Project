@@ -15,8 +15,8 @@ class Settings(BaseSettings):
 	DEPLOYER_PRIVATE_KEY: str
 	ETHEREUM_RPC_URL: str
 	WALLET_SIGNATURE_MESSAGE: str
-	# VITE_URL: str
-	# IONIC_URL: str
+	VITE_URL: str
+	IONIC_URL: str
 	# WEB_SQLITE_URL: str
 	ENERGYHUB_URL: str
 	ADMIN_USERNAME: str

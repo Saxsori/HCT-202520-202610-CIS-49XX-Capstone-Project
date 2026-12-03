@@ -1,3 +1,9 @@
+(cors) {
+	header Access-Control-Allow-Origin "*"
+	header Access-Control-Allow-Headers "Content-Type, Authorization, X-API-Token"
+	header Access-Control-Allow-Methods "GET, POST, OPTIONS"
+}
+
 {
 	# the contact address for Let's Encrypt
 	email {$ACME_EMAIL}
@@ -14,16 +20,34 @@
 
 	# handle_path. removes the matched prefix before passing the request on.
 
+
+	@preflight {
+		method OPTIONS
+		path /api/hub/* /api/forecast/* /api/community/*
+	}
+	handle @preflight {
+		import cors
+		respond 204
+	}
+
 	# Admin dashboard pages: /admin/... (prefix removed before forwarding)
 	handle_path /admin/* {
 		reverse_proxy admin-dash:8000
 	}
 
+	# Energy Hub WebSocket: /api/hub/socket.io/...  (no header token: browsers can't send one)
+	handle /api/hub/socket.io/* {
+		uri strip_prefix /api/hub
+		reverse_proxy energy-hub:3300
+	}
 
 	# Energy Hub: /api/hub/...  (prefix removed before forwarding)
 	handle_path /api/hub/* {
+		import cors
+	
 		@hub_no_token not header X-API-Token {$HUB_API_TOKEN}
 		respond @hub_no_token "Unauthorized" 401
+
 		reverse_proxy energy-hub:3300
 	}
 
@@ -32,8 +56,11 @@
 	# Energy Forecast: /api/forecast/... and /api/community/...
 	@forecast path /api/forecast/* /api/community/*
 	handle @forecast {
+		import cors
+		
 		@forecast_no_token not header X-API-Token {$FORECAST_API_TOKEN}
 		respond @forecast_no_token "Unauthorized" 401
+	
 		reverse_proxy energy-forecast:8001
 	}
 

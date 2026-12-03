@@ -55,7 +55,7 @@ const CIRCUMFERENCE = 2 * Math.PI * 32;
 const { user } = useAuth();
 const householdId = ref(user?.value?.household_id || '');
 
-const { latestData } = useHouseholdWebSocket(householdId.value, import.meta.env.VITE_ENERGYHUB_URL!);
+const { latestData } = useHouseholdWebSocket(householdId.value, import.meta.env.VITE_ENERGYHUB_WS_URL!);
 
 const generation = computed(() => Number(latestData.value?.generation ?? 0));
 const consumption = computed(() => Number(latestData.value?.consumption ?? 0));

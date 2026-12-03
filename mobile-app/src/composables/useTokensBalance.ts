@@ -11,7 +11,7 @@ const pbalance = ref<string | null>(null);
 const ebalance = ref<string | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
-const ETHEREUM_RPC_URL = import.meta.env.VITE_ETHEREUM_RPC_URL;
+const ETHEREUM_RPC_URL = import.meta.env.VITE_RPC_URL;
 
 export function useTokensBalance() {
 	loading.value = true;
@@ -23,7 +23,7 @@ export function useTokensBalance() {
 		
         try {
             const provider = new ethers.JsonRpcProvider(ETHEREUM_RPC_URL);
-            const contract = new ethers.Contract(deployment.PaymentToken, PaymentTokenAbi.abi, provider);
+            const contract = new ethers.Contract(deployment.PaymentToken, PaymentTokenAbi, provider);
 
             const [rawBalance, decimals] = await Promise.all([
                 contract.balanceOf(address),
@@ -47,7 +47,7 @@ export function useTokensBalance() {
 
 		try {
 			const provider = new ethers.JsonRpcProvider(ETHEREUM_RPC_URL);
-			const contract = new ethers.Contract(deployment.EnergyToken, EnergyTokenAbi.abi, provider);
+			const contract = new ethers.Contract(deployment.EnergyToken, EnergyTokenAbi, provider);
 
 			const [rawBalance, decimals] = await Promise.all([
 				contract.balanceOf(address),

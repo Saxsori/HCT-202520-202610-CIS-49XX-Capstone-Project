@@ -33,9 +33,9 @@ async function withBackoff<T>(fn: () => Promise<T>, max = 8): Promise<T> {
 export const provider = new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL!);
 const signer = new ethers.NonceManager(new ethers.Wallet(process.env.RELAYER_PRIVATE_KEY!, provider));
 
-export const mintAttestationWritter = new ethers.Contract(deployment.EnergyMintAttestor, EnergyMintAttestorAbi.abi, signer);
-export const settlementWritter = new ethers.Contract(deployment.EnergySettlement, EnergySettlementAbi.abi, signer);
-export const tokenInterface = new ethers.Interface(EnergyTokenAbi.abi);
+export const mintAttestationWritter = new ethers.Contract(deployment.EnergyMintAttestor, EnergyMintAttestorAbi, signer);
+export const settlementWritter = new ethers.Contract(deployment.EnergySettlement, EnergySettlementAbi, signer);
+export const tokenInterface = new ethers.Interface(EnergyTokenAbi);
 export const settlementAddress = deployment.EnergySettlement;
 
 

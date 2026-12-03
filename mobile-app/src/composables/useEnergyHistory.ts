@@ -13,8 +13,8 @@ interface EnergyHubReading {
   consumption: number;
 }
 
-const ENERGYHUB_URL =
-  import.meta.env.VITE_ENERGYHUB_URL ?? 'http://localhost:3000';
+const ENERGYHUB_URL = (import.meta.env.VITE_ENERGYHUB_URL ?? '').replace(/\/$/, '');
+const HUB_TOKEN = import.meta.env.VITE_HUB_API_TOKEN;
 
 const RANGE = '-30d';
 
@@ -31,7 +31,13 @@ async function queryRawReadings(
   householdId: string
 ): Promise<EnergyHubReading[]> {
   const response = await fetch(
-    `${ENERGYHUB_URL}/energy/${encodeURIComponent(householdId)}?from=${RANGE}`
+    `${ENERGYHUB_URL}/energy/${encodeURIComponent(householdId)}?from=${RANGE}`,
+    {
+      headers: {
+        Accept: 'application/json',
+        ...(HUB_TOKEN ? { 'X-API-Token': HUB_TOKEN } : {}),
+      },
+    }
   );
 
   if (!response.ok) {

@@ -113,6 +113,7 @@ const createChannel = (key: string, id: string, serverUrl: string): Channel => {
 	// 'websocket' only: no polling fallback. The householdId query lets the server
 	// associate this socket with the household so it receives that household's updates.
 	const socket = io(serverUrl, {
+		path: import.meta.env.VITE_ENERGYHUB_WS_PATH,
 		query: { householdId: id },
 		transports: ['websocket'],
 	});

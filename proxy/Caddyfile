@@ -75,6 +75,11 @@
 		reverse_proxy admin-dash:8000
 	}
 
+	redir /app /app/
+	handle_path /app/* {
+		reverse_proxy mobile-web:80
+	}
+
 	# Everything else: admin (dashboard pages + its own /api routes)
 	handle {
 		respond "Not found" 404

@@ -30,4 +30,5 @@ node_modules/
 /platforms
 /plugins
 /www
-
+ios/
+mobile.env

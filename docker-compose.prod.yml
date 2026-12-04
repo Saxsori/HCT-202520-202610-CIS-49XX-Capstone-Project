@@ -1,5 +1,6 @@
 name: p2p-energy
 
+
 x-defaults: &defaults
   restart: unless-stopped
   init: true            # reaps zombies / forwards signals (replaces tini)
@@ -43,6 +44,8 @@ services:
       - ACME_EMAIL=${ACME_EMAIL:?set ACME_EMAIL}
       - HUB_API_TOKEN=${HUB_API_TOKEN:?set HUB_API_TOKEN}
       - FORECAST_API_TOKEN=${FORECAST_API_TOKEN:?set FORECAST_API_TOKEN}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - caddy-data:/data        # TLS certificates (must persist or you hit Let's Encrypt rate limits)
       - caddy-config:/config
@@ -279,6 +282,27 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+  
+  mobile-web:
+    <<: *defaults
+    build:
+      context: ./mobile-app
+      dockerfile: prod.dockerfile
+      args:
+        BASE_PATH: /app/
+        VITE_RPC_URL: ${VITE_RPC_URL:?}
+        VITE_ENERGYHUB_URL: ${VITE_ENERGYHUB_URL:?}
+        VITE_ENERGYHUB_WS_URL: ${VITE_ENERGYHUB_WS_URL:?}
+        VITE_ENERGYHUB_WS_PATH: ${VITE_ENERGYHUB_WS_PATH:?}
+        VITE_HUB_API_TOKEN: ${VITE_HUB_API_TOKEN:?}
+        VITE_ADMIN_API_URL: ${VITE_ADMIN_API_URL:?}
+        VITE_WALLET_SIGNATURE_MESSAGE: ${WALLET_SIGNATURE_MESSAGE:?}
+        VITE_ACCESS_TOKEN_KEY: ${MOBILE_ACCESS_TOKEN_KEY:-mobile_access_token}
+        VITE_REFRESH_TOKEN_KEY: ${MOBILE_REFRESH_TOKEN_KEY:-mobile_refresh_token}
+    image: p2p/mobile-web:${TAG:-latest}
+    networks:
+      - edge-network
+
 
 networks:
   edge-network:            # proxy <-> public-facing services

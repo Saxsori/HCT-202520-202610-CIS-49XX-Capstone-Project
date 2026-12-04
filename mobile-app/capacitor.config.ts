@@ -1,9 +1,9 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'io.ionic.starter',
-  appName: 'mobile-app',
-  webDir: 'dist'
+	appId: 'ae.hct.p2p',
+	appName: 'p2pshare',
+	webDir: 'dist'
 };
 
 export default config;

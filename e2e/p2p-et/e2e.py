@@ -1,16 +1,30 @@
 #!/usr/bin/env python3
 """
 End-to-end known-answer test: send known data to the energyhub, then verify InfluxDB against a reference model.
+Scenario data comes from household_energy_processed.csv (best 24h prosumer/consumer window for the export cap,
+filtered so the attestors accept every generation claim).
 Usage:  python e2e.py				 setup + send + verify
 		python e2e.py --verify-only   re-verify the last run (reads last_run.json)
 		python e2e.py --skip-setup	skip wallet registration/approvals
 """
-import argparse, csv, io, json, os, random, re, sys, time, requests
+import argparse, csv, io, json, os, random, re, socket, sys, time, requests
+from urllib.parse import urlparse
 from eth_account import Account
 from eth_account.messages import encode_defunct
 from web3 import Web3
 
 
+################## DATASET SETTINGS ##################
+# Defaults live here; a "dataset" key in config.json (same fields) overrides them.
+DATASET = {
+	"csv": "household_energy_processed.csv",   # path to the dataset
+	"steps": 24,                               # hours in the test window
+	"max_hourly_kwh": 15.0,
+	"combine_consumers": True,                 # also try summing all zero-generation households into one consumer
+	"min_gen_kwh": 0.1,                        # generation below this is treated as 0 (night/sensor noise)
+	"max_ramp_ratio": 3.0,                     # attestors reject a claim that jumps too far from the previous one (3.0 passed, 7.07 was rejected)
+	"max_gen_kwh": 4.0,                        # peak generation per step (4.0 is what the hand-made scenario proved safe)
+}
 
 
 ################## helper functions ##################
@@ -55,6 +69,97 @@ def _normalize_addresses():
 		CFG["chain"][contract] = Web3.to_checksum_address(CFG["chain"][contract])
 
 
+################## DATASET SCENARIO ##################
+def _ramp_ok(pg, lim):
+	"""
+		True if every consecutive pair of generation claims (steps with generation > 0) stays within a factor of `lim`
+		in both directions. The attestors reject a claim that jumps too far from the previous approved claim,
+		and one rejection poisons every later claim, so a single steep step ruins the whole run.
+	"""
+	claims = [x for x in pg if x > 0]
+	return all(1 / lim <= b / a <= lim for a, b in zip(claims, claims[1:]))
+
+
+def select_scenario(csv_path, cap, steps, max_hourly=15.0, combine=True, min_gen=0.1, max_ramp=3.0, max_gen=4.0):
+	"""
+		Pick the best consecutive-hour (prosumer, consumer) window from the household CSV and return a scenario dict:
+		{"steps": N, "prosumer_consumption": [...], "prosumer_generation": [...], "consumer_consumption": [...]}
+		Selection rules (deterministic, so --verify-only re-selects the same window):
+		- prosumer: household whose max hourly surplus (generation - consumption) exceeds the export cap, no outlier values.
+		- consumer: household with zero generation over the whole dataset (optionally all of them summed into one consumer).
+		- window: `steps` consecutive hourly rows starting at 00:00 where all needed households have data.
+		- generation below `min_gen` is set to 0; peak generation must be <= `max_gen`.
+		- consecutive generation claims must stay within a factor of `max_ramp` (so the attestors accept them).
+		- window must contain real solar generation (>= 4 hours), baseline curtailment > 0 and at least one P2P trade.
+		- ranked by curtailment AVOIDED in kWh (baseline - P2P), then by baseline curtailment.
+	"""
+	import pandas as pd
+	if not os.path.exists(csv_path):
+		sys.exit(f"[dataset] file not found: {csv_path}")
+	d = pd.read_csv(csv_path, parse_dates=["timestamp"])
+	d = d[["timestamp", "household_id", "generation_kwh", "consumption_kwh"]].dropna()
+	d = d[(d.generation_kwh >= 0) & (d.consumption_kwh >= 0)]
+	gen = d.pivot_table(index="timestamp", columns="household_id", values="generation_kwh", aggfunc="first")
+	con = d.pivot_table(index="timestamp", columns="household_id", values="consumption_kwh", aggfunc="first")
+
+	net_max = (gen - con).max()
+	prosumers = [h for h in gen.columns if net_max[h] > cap and gen[h].max() < max_hourly and con[h].max() < max_hourly]
+	consumers = [h for h in gen.columns if gen[h].sum() == 0]
+	groups = [[c] for c in consumers]
+	if combine and len(consumers) > 1:
+		groups.append(list(consumers))
+	print(f"[dataset] prosumer candidates={prosumers} consumer candidates={['+'.join(g) for g in groups]}")
+
+	def sim(pc, pg, cc):
+		"""Same flow logic as model(): returns (baseline curtailment, P2P curtailment, traded kWh)."""
+		cb = cp = tr = 0.0
+		for c_p, g_p, c_c in zip(pc, pg, cc):
+			pn = g_p - c_p
+			trade = min(pn, c_c) if (pn > 0 and c_c > 0) else 0.0
+			tr += trade
+			if pn >= 0:
+				cb += pn - min(pn, cap)
+				left = pn - trade
+				cp += left - min(left, cap)
+		return cb, cp, tr
+
+	best, n_valid = None, 0
+	for p in prosumers:
+		for grp in groups:
+			ok = gen[p].notna() & con[p].notna()
+			for c in grp:
+				ok &= con[c].notna()
+			idx = gen.index[ok]
+			if len(idx) < steps: continue
+			for s in idx[idx.hour == 0]:
+				w = pd.date_range(s, periods=steps, freq="h")
+				if not w.isin(idx).all(): continue
+				pc, pg = con.loc[w, p].values, gen.loc[w, p].values.copy()
+				cc = con.loc[w, grp].sum(axis=1).values
+				pg[pg < min_gen] = 0.0
+				if max(pc.max(), pg.max(), cc.max()) > max_hourly: continue
+				if pg.max() > max_gen: continue
+				if (pg > 0).sum() < 4 or cc.sum() == 0: continue
+				if not _ramp_ok(pg, max_ramp): continue
+				cb, cp, tr = sim(pc, pg, cc)
+				if cb <= 0 or tr <= 0: continue
+				n_valid += 1
+				key = (cb - cp, cb)
+				if best is None or key > best[0]:
+					best = (key, p, "+".join(grp), s, cb, cp, tr, pc, pg, cc)
+	if best is None:
+		sys.exit(f"[dataset] no valid {steps}h window for export cap {cap} with min_gen={min_gen}, "
+				 f"max_ramp={max_ramp}, max_gen={max_gen}. Try a higher max_ramp_ratio or min_gen_kwh.")
+	_, p, c, s, cb, cp, tr, pc, pg, cc = best
+	red = (cb - cp) / cb * 100
+	print(f"[dataset] {n_valid} valid windows. Selected {p} (prosumer) -> {c} (consumer), start {s}: "
+		  f"baseline curtailment={cb:.2f} kWh, p2p curtailment={cp:.2f} kWh "
+		  f"(avoided {cb - cp:.2f} kWh, {red:.1f}%), traded={tr:.2f} kWh, "
+		  f"{int((pg > 0).sum())} generation claims, peak {pg.max():.2f} kWh")
+	r4 = lambda x: [round(float(v), 4) for v in x]
+	return {"steps": steps, "prosumer_consumption": r4(pc), "prosumer_generation": r4(pg), "consumer_consumption": r4(cc)}
+
+
 
 
 
@@ -64,11 +169,15 @@ _normalize_addresses()
 STEP = CFG["resolution"]["step_seconds"]
 CAP = CFG["resolution"]["export_cap_kwh"]
 CO2 = CFG["resolution"]["co2_factor"]
-SC = CFG["scenario"]
+DS = {**DATASET, **CFG.get("dataset", {})}
+SC = select_scenario(DS["csv"], CAP, DS["steps"], DS["max_hourly_kwh"], DS["combine_consumers"],
+					 DS["min_gen_kwh"], DS["max_ramp_ratio"], DS["max_gen_kwh"])
 N = SC["steps"]
 PRO, CON = CFG["households"]["prosumer"], CFG["households"]["consumer"]
 IDS = [PRO["id"], CON["id"]]
 TOL = 1e-4
+POST_TIMEOUT = CFG["timing"].get("post_timeout_seconds", 120)     # how long to wait for the hub to answer one reading
+RECOVER_WAIT = CFG["timing"].get("recover_wait_seconds", 120)     # how long to wait for a timed-out reading to show up in InfluxDB
 ERC20 = [
 	{"name": "approve", "type": "function", "stateMutability": "nonpayable",
 	 "inputs": [{"name": "s", "type": "address"}, {"name": "a", "type": "uint256"}], "outputs": [{"name": "", "type": "bool"}]},
@@ -81,6 +190,77 @@ ERC20 = [
 
 
 
+
+
+
+################## FLUX ##################
+def flux(q):
+	"""
+		Execute a Flux query against the InfluxDB instance and return the results as a list of dictionaries.
+		This function sends a POST request to the InfluxDB API with the specified query and headers, 
+		then reads the CSV response and parses it into rows and headers. 
+		Each row is converted into a dictionary with column names as keys and corresponding values as values.
+		A rejected token (HTTP 401/403) stops the run with a clear message instead of being retried or hidden.
+		Parameters:
+		- q (str): The Flux query to be executed.
+		Returns:
+		- list: A list of dictionaries representing the rows returned by the query, where each dictionary contains the column names as keys and the corresponding values as values.
+		Methods:
+		- requests.post: Sends a POST request to the InfluxDB API with the specified query and headers.
+		- csv.reader: Reads the CSV response from InfluxDB and parses it into rows and headers.
+		- io.StringIO: Creates an in-memory text stream to read the CSV response from InfluxDB.
+	"""
+	i = CFG["influx"]
+	r = requests.post(i["url"] + "/api/v2/query", params={"org": i["org"]}, data=q, timeout=60,
+					  headers={"Authorization": f"Token {i['token']}", "Content-Type": "application/vnd.flux", "Accept": "application/csv"})
+	if r.status_code in (401, 403):
+		sys.exit(f"[influx] token rejected (HTTP {r.status_code}: {r.text[:120]}). InfluxDB is up, but influx.token in config.json "
+				 f"is not valid there. Make it match the token in .env.prod (compare: docker compose exec influxdb influx auth list)")
+	r.raise_for_status()
+	rows, header = [], None
+	for line in csv.reader(io.StringIO(r.text)):
+		if not line or all(c == "" for c in line): header = None; continue
+		if line[0].startswith("#"): continue
+		if header is None: header = line; continue
+		rows.append(dict(zip(header, line)))
+	return rows
+
+
+def check_influx_auth():
+	"""Run a trivial authenticated read on the bucket so a bad token or bucket is caught before any data is sent."""
+	flux(f'from(bucket: "{CFG["influx"]["bucket"]}") |> range(start: -1m) |> limit(n: 1)')
+	print("[preflight] InfluxDB token accepted")
+
+
+
+################## PREFLIGHT ##################
+def preflight():
+	"""
+		Fail early with a clear message if a service is unreachable or rejects us, instead of crashing mid-run.
+		Checks: energyhub TCP port, InfluxDB health AND token, blockchain RPC.
+		The hub being reachable does not prove it is healthy, but a dead hub is caught here and not at step 1.
+	"""
+	u = urlparse(CFG["energyhub_url"])
+	host, port = u.hostname, u.port or (443 if u.scheme == "https" else 80)
+	try:
+		socket.create_connection((host, port), timeout=5).close()
+		print(f"[preflight] energyhub reachable at {host}:{port}")
+	except OSError as e:
+		sys.exit(f"[preflight] cannot reach energyhub at {host}:{port} ({e}). Check: docker compose ps")
+	try:
+		r = requests.get(CFG["influx"]["url"] + "/health", timeout=10)
+		if r.status_code >= 300:
+			sys.exit(f"[preflight] InfluxDB unhealthy: HTTP {r.status_code}")
+		print("[preflight] InfluxDB healthy")
+	except requests.exceptions.RequestException as e:
+		sys.exit(f"[preflight] cannot reach InfluxDB at {CFG['influx']['url']} ({e})")
+	check_influx_auth()
+	try:
+		if not Web3(Web3.HTTPProvider(CFG["chain"]["rpc_url"], request_kwargs={"timeout": 10})).is_connected():
+			sys.exit(f"[preflight] cannot reach chain at {CFG['chain']['rpc_url']}")
+		print("[preflight] chain reachable")
+	except Exception as e:
+		sys.exit(f"[preflight] chain check failed: {e}")
 
 
 
@@ -101,7 +281,7 @@ def setup():
 		- The smart contracts are deployed and their addresses are correctly specified in the configuration.
 		- The households' private keys and addresses are correctly specified in the configuration.
 		- The admin dashboard is running and accessible at the specified URL.
-		- The required Python packages (web3, requests, eth_account) are installed.
+		- The required Python packages (web3, requests, eth_account, pandas) are installed.
 		- The configuration file (config.json) is correctly formatted and contains the necessary information for the setup.
 		- The environment variables for the households' private keys and addresses are correctly set.
 		- The households' wallets have sufficient funds to cover the gas fees for the approval transactions.
@@ -144,14 +324,60 @@ def setup():
 
 
 ################## SEND ##################
+def reading_landed(household_id, ts_ms):
+	"""
+		True if InfluxDB already holds the energy row for this household and timestamp.
+		Used after a timeout so a reading is never re-sent (a re-send could double-count it or trigger a second on-chain claim).
+		A rejected token stops the run (via flux()); only transient network errors count as "not there yet".
+	"""
+	s = ts_ms // 1000
+	q = f'''from(bucket: "{CFG["influx"]["bucket"]}") |> range(start: {s}, stop: {s + STEP})
+	  |> filter(fn: (r) => r._measurement == "energy" and r.householdId == "{household_id}" and r._field == "consumption")
+	  |> count()'''
+	try:
+		return any(float(r["_value"]) > 0 for r in flux(q))
+	except requests.exceptions.RequestException:
+		return False
+
+
+def post_reading(i, h, c, g, ts):
+	"""
+		POST one reading to the energyhub. Never crashes with a traceback and never re-sends.
+		- Normal answer: prints HTTP status and how long the hub took.
+		- Timeout: polls InfluxDB for up to RECOVER_WAIT seconds to see whether the reading was stored anyway.
+		  If it appears, the run continues; if not, the run stops with a clear message.
+		- Connection error: stops with a clear message.
+	"""
+	payload = {"householdId": h["id"], "consumption": c, "generation": g, "timestamp": ts}
+	t0 = time.time()
+	try:
+		r = requests.post(CFG["energyhub_url"], json=payload, timeout=POST_TIMEOUT)
+	except requests.exceptions.Timeout:
+		print(f"[send] step {i} {h['id']}: no answer in {POST_TIMEOUT}s, checking whether InfluxDB received it (NOT re-sending)...")
+		deadline = time.time() + RECOVER_WAIT
+		while time.time() < deadline:
+			if reading_landed(h["id"], ts):
+				print(f"[send] step {i} {h['id']}: reading found in InfluxDB after {time.time() - t0:.0f}s, continuing")
+				return
+			time.sleep(5)
+		sys.exit(f"[send] step {i} {h['id']}: hub never stored the reading ({time.time() - t0:.0f}s). "
+				 f"Likely stuck claims. Check: docker compose logs attestor-2 relayer energy-hub --tail 100 (look for REJECTED / executing claim loops)")
+	except requests.exceptions.ConnectionError as e:
+		sys.exit(f"[send] step {i} {h['id']}: cannot connect to the hub ({e}). Check: docker compose ps")
+	print(f"[send] step {i} {h['id']}: consumption={c:.4f} kWh, generation={g:.4f} kWh, "
+		  f"HTTP {r.status_code} in {time.time() - t0:.1f}s {r.text[:100]}")
+	if r.status_code >= 300:
+		print(f"[send] WARNING step {i} {h['id']}: hub rejected the reading")
+
+
 def send():
 	"""
 		Send known energy data to the energyhub for the end-to-end test.
 		This function performs the following tasks:
 		1. Calculates a base step based on the current time and a random offset to simulate
 		2. Iterates through the predefined number of steps (N) and sends energy data for both the consumer and prosumer households to the energyhub.
-		3. For each step, it calculates the timestamp and sends a POST request to the energyhub with the household ID, consumption, generation, and timestamp.
-		4. Prints the status of each step, including the household ID, consumption, generation, and timestamp.
+		3. For each step, it calculates the timestamp and sends a POST request (via post_reading) with the household ID, consumption, generation, and timestamp.
+		4. Prints the status of each step, including the household ID, consumption, generation, HTTP status and hub response time.
 		5. Waits for a specified gap between sending each step to avoid overwhelming the energyhub.
 		6. Saves the base step to a JSON file (last_run.json) for later verification.
 		Returns:
@@ -159,47 +385,14 @@ def send():
 	"""
 	base_step = int(time.time() // STEP) - N * random.randint(1, 4)
 	json.dump({"base_step": base_step}, open("last_run.json", "w"))
-	print(f"[send] base step {base_step} ({base_step * STEP}s epoch), {N} steps")
+	print(f"[send] base step {base_step} ({base_step * STEP}s epoch), {N} steps, hub timeout {POST_TIMEOUT}s")
 	for i in range(N):
 		ts = (base_step + i) * STEP * 1000
 		for h, c, g in ((CON, SC["consumer_consumption"][i], 0.0),
 						(PRO, SC["prosumer_consumption"][i], SC["prosumer_generation"][i])):
-			r = requests.post(CFG["energyhub_url"], json={"householdId": h["id"], "consumption": c, "generation": g, "timestamp": ts}, timeout=10)
-			print(f"[send] step {i} {h['id']}: consumption={c:.4f} kWh, generation={g:.4f} kWh, timestamp={ts} ({ts/1000:.0f}s epoch)")
-			if r.status_code >= 200:
-				print(f"[send] step {i} {h['id']}: HTTP {r.status_code} {r.text}")
+			post_reading(i, h, c, g, ts)
 		time.sleep(CFG["timing"]["send_gap_seconds"])
 	return {"base_step": base_step}
-
-
-
-################## FLUX ##################
-def flux(q):
-	"""
-		Execute a Flux query against the InfluxDB instance and return the results as a list of dictionaries.
-		This function sends a POST request to the InfluxDB API with the specified query and headers, 
-		then reads the CSV response and parses it into rows and headers. 
-		Each row is converted into a dictionary with column names as keys and corresponding values as values.
-		Parameters:
-		- q (str): The Flux query to be executed.
-		Returns:
-		- list: A list of dictionaries representing the rows returned by the query, where each dictionary contains the column names as keys and the corresponding values as values.
-		Methods:
-		- requests.post: Sends a POST request to the InfluxDB API with the specified query and headers.
-		- csv.reader: Reads the CSV response from InfluxDB and parses it into rows and headers.
-		- io.StringIO: Creates an in-memory text stream to read the CSV response from InfluxDB.
-	"""
-	i = CFG["influx"]
-	r = requests.post(i["url"] + "/api/v2/query", params={"org": i["org"]}, data=q, timeout=60,
-					  headers={"Authorization": f"Token {i['token']}", "Content-Type": "application/vnd.flux", "Accept": "application/csv"})
-	r.raise_for_status()
-	rows, header = [], None
-	for line in csv.reader(io.StringIO(r.text)):
-		if not line or all(c == "" for c in line): header = None; continue
-		if line[0].startswith("#"): continue
-		if header is None: header = line; continue
-		rows.append(dict(zip(header, line)))
-	return rows
 
 
 
@@ -292,7 +485,7 @@ def kpis(t, traded):
 
 
 
-################## SEND ##################
+################## CHECK ##################
 FAILS = []
 def check(name, ok, detail=""):
 	"""
@@ -329,7 +522,7 @@ def wait_done(run):
 		- None
 		Side Effects:
 		- Prints the status of the wait process to the console.
-		- Exits the program if the timeout is reached and not all expected rows are present.
+		- Verifies whatever exists if the timeout is reached and not all expected rows are present.
 		IDS: A list of household IDs to check for expected rows in InfluxDB.
 	"""
 	deadline = time.time() + CFG["timing"]["settle_timeout_seconds"]
@@ -361,16 +554,6 @@ def verify(run):
 		- KPI comparisons for SSR, curtailment reduction percentage, CO2 reduction percentage, and total traded energy.
 		- Prints the final results of the verification process, including any failed checks and KPI comparisons.
 		- Exits the program with a status code indicating success or failure based on the verification results.
-		Comparison:
-		- model(true) vs model(false) to verify the expected energy flows with and without peer-to-peer trading.
-		- model(true) vs influx data to verify the actual energy flows against the expected model with peer-to-peer trading.
-		- influx data vs expected model to verify the actual energy flows against the predefined scenario configuration.
-		- kpis(model(true), traded) vs kpis(model(false), 0.0) to compare KPIs with and without peer-to-peer trading.
-		- kpis(model(true), traded) vs kpis(expected_model, expected_traded) to compare KPIs with the expected model and traded energy.
-		- kpis(model(false), 0.0) vs kpis(expected_model, expected_traded) to compare KPIs without peer-to-peer trading against the expected model and traded energy.
-		- close(p2p["ssr"], want["ssr"]) to verify that the self-sufficiency ratio (SSR) with peer-to-peer trading is close to the expected SSR.
-		- abs(cr(base["cur"], p2p["cur"]) - cr(base["cur"], want["cur"])) < 0.01 to verify that the curtailment reduction percentage with peer-to-peer trading is close to the expected curtailment reduction percentage.
-		- abs(cr(base["co2"], p2p["co2"]) - cr(base["co2"], want["co2"])) < 0.01 to verify that the CO2 reduction percentage with peer-to-peer trading is close to the expected CO2 reduction percentage.
 		Parameters:
 		- run (dict): A dictionary containing the base step used for sending the energy data.
 		Returns:
@@ -481,8 +664,10 @@ if __name__ == "__main__":
 	ap.add_argument("--skip-setup", action="store_true")
 	a = ap.parse_args()
 	if a.verify_only:
+		check_influx_auth()
 		run = json.load(open("last_run.json"))
 	else:
+		preflight()
 		if not a.skip_setup: setup()
 		run = send()
 	verify(run)

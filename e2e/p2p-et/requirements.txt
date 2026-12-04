@@ -1,2 +1,5 @@
 requests
 web3
+pandas
+influxdb-client
+redis

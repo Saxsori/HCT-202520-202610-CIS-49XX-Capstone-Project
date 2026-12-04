@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from eth_account import Account
 from eth_account.messages import encode_defunct
 from web3 import Web3
+from web3.exceptions import TimeExhausted
 
 
 ################## DATASET SETTINGS ##################
@@ -24,6 +25,13 @@ DATASET = {
 	"min_gen_kwh": 0.1,                        # generation below this is treated as 0 (night/sensor noise)
 	"max_ramp_ratio": 3.0,                     # attestors reject a claim that jumps too far from the previous one (3.0 passed, 7.07 was rejected)
 	"max_gen_kwh": 4.0,                        # peak generation per step (4.0 is what the hand-made scenario proved safe)
+}
+
+# On-chain transaction settings (override with a "tx" key in config.json)
+TX = {
+	"receipt_timeout_seconds": 300,            # how long to wait for one transaction to be mined
+	"base_fee_multiplier": 2,                  # maxFeePerGas = base_fee * multiplier + priority fee (headroom for base fee rises)
+	"min_priority_fee_wei": 1_000_000_000,     # 1 gwei floor for the tip, some RPCs return 0
 }
 
 
@@ -170,6 +178,7 @@ STEP = CFG["resolution"]["step_seconds"]
 CAP = CFG["resolution"]["export_cap_kwh"]
 CO2 = CFG["resolution"]["co2_factor"]
 DS = {**DATASET, **CFG.get("dataset", {})}
+TXC = {**TX, **CFG.get("tx", {})}
 SC = select_scenario(DS["csv"], CAP, DS["steps"], DS["max_hourly_kwh"], DS["combine_consumers"],
 					 DS["min_gen_kwh"], DS["max_ramp_ratio"], DS["max_gen_kwh"])
 N = SC["steps"]
@@ -181,9 +190,12 @@ RECOVER_WAIT = CFG["timing"].get("recover_wait_seconds", 120)     # how long to 
 ERC20 = [
 	{"name": "approve", "type": "function", "stateMutability": "nonpayable",
 	 "inputs": [{"name": "s", "type": "address"}, {"name": "a", "type": "uint256"}], "outputs": [{"name": "", "type": "bool"}]},
+	{"name": "allowance", "type": "function", "stateMutability": "view",
+	 "inputs": [{"name": "o", "type": "address"}, {"name": "s", "type": "address"}], "outputs": [{"name": "", "type": "uint256"}]},
 	{"name": "balanceOf", "type": "function", "stateMutability": "view",
 	 "inputs": [{"name": "a", "type": "address"}], "outputs": [{"name": "", "type": "uint256"}]},
 ]
+MAX_UINT = 2**256 - 1
 
 
 
@@ -256,11 +268,48 @@ def preflight():
 		sys.exit(f"[preflight] cannot reach InfluxDB at {CFG['influx']['url']} ({e})")
 	check_influx_auth()
 	try:
-		if not Web3(Web3.HTTPProvider(CFG["chain"]["rpc_url"], request_kwargs={"timeout": 10})).is_connected():
+		w3 = Web3(Web3.HTTPProvider(CFG["chain"]["rpc_url"], request_kwargs={"timeout": 10}))
+		if not w3.is_connected():
 			sys.exit(f"[preflight] cannot reach chain at {CFG['chain']['rpc_url']}")
-		print("[preflight] chain reachable")
+		print(f"[preflight] chain reachable (chain id {w3.eth.chain_id})")
 	except Exception as e:
 		sys.exit(f"[preflight] chain check failed: {e}")
+
+
+
+################## TRANSACTIONS ##################
+def send_tx(w3, fn, h, label="tx"):
+	"""
+		Build, sign, send and confirm one contract transaction. Returns the receipt.
+		- Uses EIP-1559 fees with headroom (maxFee = base_fee * multiplier + tip) so a rising base fee
+		  cannot leave the transaction stuck unmined. Falls back to a legacy gasPrice on chains without a base fee.
+		- Uses the "pending" nonce so a queued transaction from the same wallet is not overwritten.
+		- Waits up to receipt_timeout_seconds, then stops with the tx hash and a hint instead of a traceback.
+		- Stops if the transaction was mined but reverted (receipt.status != 1).
+	"""
+	params = {"from": h["address"], "nonce": w3.eth.get_transaction_count(h["address"], "pending"),
+			  "chainId": w3.eth.chain_id}
+	base = w3.eth.get_block("latest").get("baseFeePerGas")
+	if base is not None:
+		tip = max(w3.eth.max_priority_fee, TXC["min_priority_fee_wei"])
+		params["maxPriorityFeePerGas"] = tip
+		params["maxFeePerGas"] = int(base * TXC["base_fee_multiplier"]) + tip
+	else:
+		params["gasPrice"] = w3.eth.gas_price
+	tx = fn.build_transaction(params)          # estimates gas
+	signed = Account.sign_transaction(tx, h["private_key"])
+	raw = getattr(signed, "raw_transaction", None) or signed.rawTransaction
+	tx_hash = w3.eth.send_raw_transaction(raw)
+	print(f"[setup] {label}: sent {tx_hash.hex()}, waiting up to {TXC['receipt_timeout_seconds']}s")
+	try:
+		receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=TXC["receipt_timeout_seconds"])
+	except TimeExhausted:
+		sys.exit(f"[setup] {label}: transaction {tx_hash.hex()} not mined after {TXC['receipt_timeout_seconds']}s. "
+				 f"Likely fee too low, a stuck earlier tx from {h['address']} (pending nonce > latest nonce), "
+				 f"or the wrong chain (rpc: {CFG['chain']['rpc_url'].split('/v2/')[0]}).")
+	if receipt.status != 1:
+		sys.exit(f"[setup] {label}: transaction {tx_hash.hex()} was mined but REVERTED")
+	return receipt
 
 
 
@@ -272,7 +321,8 @@ def setup():
 		1. Connects to the blockchain using the provided RPC URL.
 		2. Checks if the required smart contracts (energy_token, payment_token, settlement) are deployed on the blockchain.
 		3. Registers the prosumer and consumer households with the admin dashboard by signing a message with their private keys.
-		4. Approves the settlement contract to spend the energy and payment tokens on behalf of the households.
+		4. Approves the settlement contract to spend the energy and payment tokens on behalf of the households
+		   (skipped when the allowance is already large, so re-runs spend no gas).
 		5. Verifies that the consumer household has a non-zero payment token balance, exiting if the balance is zero.
 		6. Prints the status of each step, including any errors encountered during the setup process.
 		7. Exits the program if any critical errors are encountered during the setup process.
@@ -291,6 +341,7 @@ def setup():
 	w3 = Web3(Web3.HTTPProvider(CFG["chain"]["rpc_url"]))
 	if not w3.is_connected():
 		sys.exit(f"[setup] cannot reach chain at {CFG['chain']['rpc_url']}")
+	print(f"[setup] chain id {w3.eth.chain_id}")
 	for name in ("energy_token", "payment_token", "settlement"):
 		if w3.eth.get_code(CFG["chain"][name]) in (b"", b"\x00"):
 			sys.exit(f"[setup] no contract at {name} {CFG['chain'][name]} (wrong addresses file, or chain was reset and not redeployed)")
@@ -306,15 +357,19 @@ def setup():
 		if r.status_code >= 300 and not already:
 			sys.exit(f"[setup] registration failed for {h['id']}. Check: docker compose logs admin-dash --tail 50")
 
+		if w3.eth.get_balance(h["address"]) == 0:
+			sys.exit(f"[setup] {role} wallet {h['address']} has no native balance to pay gas")
+		latest = w3.eth.get_transaction_count(h["address"], "latest")
+		pending = w3.eth.get_transaction_count(h["address"], "pending")
+		if pending > latest:
+			print(f"[setup] WARNING {role}: {pending - latest} transaction(s) already pending for {h['address']}, new ones queue behind them")
+
 		for name in ("energy_token", "payment_token"):
 			c = w3.eth.contract(address=CFG["chain"][name], abi=ERC20)
-			tx = c.functions.approve(CFG["chain"]["settlement"], 2**256 - 1).build_transaction({
-				"from": h["address"], "nonce": w3.eth.get_transaction_count(h["address"], "pending"),
-				"gasPrice": w3.eth.gas_price, "chainId": w3.eth.chain_id})
-			tx["gas"] = w3.eth.estimate_gas(tx)
-			signed = Account.sign_transaction(tx, h["private_key"])
-			raw = getattr(signed, "raw_transaction", None) or signed.rawTransaction
-			w3.eth.wait_for_transaction_receipt(w3.eth.send_raw_transaction(raw))
+			if c.functions.allowance(h["address"], CFG["chain"]["settlement"]).call() >= MAX_UINT // 2:
+				print(f"[setup] {role} {name}: allowance already set, skipping approve")
+				continue
+			send_tx(w3, c.functions.approve(CFG["chain"]["settlement"], MAX_UINT), h, label=f"{role} approve {name}")
 
 		bal = w3.eth.contract(address=CFG["chain"]["payment_token"], abi=ERC20).functions.balanceOf(h["address"]).call()
 		print(f"[setup] {role} approvals done, payment balance={bal}")
@@ -621,7 +676,7 @@ def verify(run):
 	print("Curtailment reduction % = (base curtailment - p2p curtailment) / base curtailment * 100")
 	print("CO2 reduction % = (base CO2 - p2p CO2) / base CO2 * 100")
 	rows = [
-		("SSR",              f"{base['ssr']:.4f}", f"{p2p['ssr']:.4f}", ""),
+		("SSR", f"{base['ssr']:.4f}", f"{p2p['ssr']:.4f}", f"+{(p2p['ssr'] - base['ssr']) * 100:.1f} pp (+{(p2p['ssr'] / base['ssr'] - 1) * 100:.0f}%)"),
 		("Curtailment (kWh)", f"{base['cur']:.2f}", f"{p2p['cur']:.2f}", f"-{cr(base['cur'], p2p['cur']):.1f}%"),
 		("CO2 (kg)",          f"{base['co2']:.2f}", f"{p2p['co2']:.2f}", f"-{cr(base['co2'], p2p['co2']):.1f}%"),
 	]

@@ -290,6 +290,7 @@ services:
       dockerfile: prod.dockerfile
       args:
         BASE_PATH: /app/
+        VITE_API_URL: ${VITE_API_URL}
         VITE_RPC_URL: ${VITE_RPC_URL:?}
         VITE_ENERGYHUB_URL: ${VITE_ENERGYHUB_URL:?}
         VITE_ENERGYHUB_WS_URL: ${VITE_ENERGYHUB_WS_URL:?}
@@ -299,6 +300,7 @@ services:
         VITE_WALLET_SIGNATURE_MESSAGE: ${WALLET_SIGNATURE_MESSAGE:?}
         VITE_ACCESS_TOKEN_KEY: ${MOBILE_ACCESS_TOKEN_KEY:-mobile_access_token}
         VITE_REFRESH_TOKEN_KEY: ${MOBILE_REFRESH_TOKEN_KEY:-mobile_refresh_token}
+        VITE_FORECAST_API_TOKEN: ${FORECAST_API_TOKEN}
     image: p2p/mobile-web:${TAG:-latest}
     networks:
       - edge-network

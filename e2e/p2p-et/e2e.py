@@ -25,6 +25,12 @@ DATASET = {
 	"min_gen_kwh": 0.1,                        # generation below this is treated as 0 (night/sensor noise)
 	"max_ramp_ratio": 3.0,                     # attestors reject a claim that jumps too far from the previous one (3.0 passed, 7.07 was rejected)
 	"max_gen_kwh": 4.0,                        # peak generation per step (4.0 is what the hand-made scenario proved safe)
+	# realism rules: reject windows whose KPIs look cherry-picked or trivially small
+	"min_baseline_curtail_kwh": 1.0,           # baseline curtailment must be material
+	"min_curtail_reduction_pct": 50.0,         # P2P must clearly cut curtailment ...
+	"max_curtail_reduction_pct": 95.0,         # ... but not eliminate it (100% looks unrealistic)
+	"min_ssr_gain_pp": 10.0,                   # SSR must rise by at least this many percentage points
+	"max_ssr_rel_increase_pct": 100.0,         # and not more than double (a 252% rise comes from a tiny baseline SSR)
 }
 
 # On-chain transaction settings (override with a "tx" key in config.json)
@@ -88,7 +94,7 @@ def _ramp_ok(pg, lim):
 	return all(1 / lim <= b / a <= lim for a, b in zip(claims, claims[1:]))
 
 
-def select_scenario(csv_path, cap, steps, max_hourly=15.0, combine=True, min_gen=0.1, max_ramp=3.0, max_gen=4.0):
+def select_scenario(csv_path, cap, steps, max_hourly=15.0, combine=True, min_gen=0.1, max_ramp=3.0, max_gen=4.0, rules=None):
 	"""
 		Pick the best consecutive-hour (prosumer, consumer) window from the household CSV and return a scenario dict:
 		{"steps": N, "prosumer_consumption": [...], "prosumer_generation": [...], "consumer_consumption": [...]}
@@ -119,8 +125,8 @@ def select_scenario(csv_path, cap, steps, max_hourly=15.0, combine=True, min_gen
 	print(f"[dataset] prosumer candidates={prosumers} consumer candidates={['+'.join(g) for g in groups]}")
 
 	def sim(pc, pg, cc):
-		"""Same flow logic as model(): returns (baseline curtailment, P2P curtailment, traded kWh)."""
-		cb = cp = tr = 0.0
+		"""Same flow logic as model(): returns (baseline curtailment, P2P curtailment, traded kWh, baseline import, P2P import)."""
+		cb = cp = tr = ib = ip = 0.0
 		for c_p, g_p, c_c in zip(pc, pg, cc):
 			pn = g_p - c_p
 			trade = min(pn, c_c) if (pn > 0 and c_c > 0) else 0.0
@@ -129,8 +135,12 @@ def select_scenario(csv_path, cap, steps, max_hourly=15.0, combine=True, min_gen
 				cb += pn - min(pn, cap)
 				left = pn - trade
 				cp += left - min(left, cap)
-		return cb, cp, tr
+			else:
+				ib += -pn; ip += -pn
+			ib += c_c; ip += c_c - trade
+		return cb, cp, tr, ib, ip
 
+	R = {**DATASET, **(rules or {})}
 	best, n_valid = None, 0
 	for p in prosumers:
 		for grp in groups:
@@ -149,23 +159,64 @@ def select_scenario(csv_path, cap, steps, max_hourly=15.0, combine=True, min_gen
 				if pg.max() > max_gen: continue
 				if (pg > 0).sum() < 4 or cc.sum() == 0: continue
 				if not _ramp_ok(pg, max_ramp): continue
-				cb, cp, tr = sim(pc, pg, cc)
+				cb, cp, tr, ib, ip = sim(pc, pg, cc)
 				if cb <= 0 or tr <= 0: continue
+				dem = pc.sum() + cc.sum()
+				sb, sp = 1 - ib / dem, 1 - ip / dem
+				cred = (cb - cp) / cb * 100
+				if sb <= 0: continue
+				if cb < R["min_baseline_curtail_kwh"]: continue
+				if not (R["min_curtail_reduction_pct"] <= cred <= R["max_curtail_reduction_pct"]): continue
+				if (sp - sb) * 100 < R["min_ssr_gain_pp"] or (sp / sb - 1) * 100 > R["max_ssr_rel_increase_pct"]: continue
 				n_valid += 1
 				key = (cb - cp, cb)
 				if best is None or key > best[0]:
-					best = (key, p, "+".join(grp), s, cb, cp, tr, pc, pg, cc)
+					best = (key, p, "+".join(grp), s, cb, cp, tr, pc, pg, cc, sb, sp, ib, ip)
 	if best is None:
 		sys.exit(f"[dataset] no valid {steps}h window for export cap {cap} with min_gen={min_gen}, "
-				 f"max_ramp={max_ramp}, max_gen={max_gen}. Try a higher max_ramp_ratio or min_gen_kwh.")
-	_, p, c, s, cb, cp, tr, pc, pg, cc = best
+				 f"max_ramp={max_ramp}, max_gen={max_gen} and the realism rules. Relax min_curtail_reduction_pct / min_ssr_gain_pp or raise max_ramp_ratio.")
+	_, p, c, s, cb, cp, tr, pc, pg, cc, sb, sp, ib, ip = best
 	red = (cb - cp) / cb * 100
 	print(f"[dataset] {n_valid} valid windows. Selected {p} (prosumer) -> {c} (consumer), start {s}: "
 		  f"baseline curtailment={cb:.2f} kWh, p2p curtailment={cp:.2f} kWh "
-		  f"(avoided {cb - cp:.2f} kWh, {red:.1f}%), traded={tr:.2f} kWh, "
+		  f"(avoided {cb - cp:.2f} kWh, {red:.1f}%), SSR {sb:.3f} -> {sp:.3f} (+{(sp - sb) * 100:.1f} pp, +{(sp / sb - 1) * 100:.0f}%), "
+		  f"CO2 -{(ib - ip) / ib * 100:.1f}%, traded={tr:.2f} kWh, "
 		  f"{int((pg > 0).sum())} generation claims, peak {pg.max():.2f} kWh")
 	r4 = lambda x: [round(float(v), 4) for v in x]
-	return {"steps": steps, "prosumer_consumption": r4(pc), "prosumer_generation": r4(pg), "consumer_consumption": r4(cc)}
+	return {"steps": steps, "prosumer_consumption": r4(pc), "prosumer_generation": r4(pg), "consumer_consumption": r4(cc), "start": str(s), "prosumer": p, "consumer": c}
+
+
+def print_scenario(sc, cap):
+	"""
+		Print the selected scenario hour by hour with the reference model's expected result, so it can be copied into a report.
+		Columns: prosumer consumption / generation / net, consumer consumption, energy traded P2P, prosumer export,
+		prosumer curtailment with and without P2P, and total grid import with and without P2P. All values in kWh.
+		The last line is a CSV block of the three input series.
+	"""
+	import pandas as pd
+	pc, pg, cc = sc["prosumer_consumption"], sc["prosumer_generation"], sc["consumer_consumption"]
+	hours = pd.date_range(sc["start"], periods=sc["steps"], freq="h")
+	cols = ("P.cons", "P.gen", "P.net", "C.cons", "Traded", "P.export", "P.curt(P2P)", "P.curt(base)", "Import(P2P)", "Import(base)")
+	print(f"\n[scenario] prosumer {sc['prosumer']} -> consumer {sc['consumer']}, {sc['steps']} steps from {sc['start']} (kWh per step)")
+	print(f"{'hour (UTC)':<17}" + "".join(f"{c:>14}" for c in cols))
+	tot = [0.0] * len(cols)
+	for h, a, g, c in zip(hours, pc, pg, cc):
+		pn = g - a
+		trade = min(pn, c) if (pn > 0 and c > 0) else 0.0
+		left = pn - trade if pn >= 0 else 0.0
+		exp_ = min(left, cap)
+		cur_p2p = left - exp_
+		cur_base = pn - min(pn, cap) if pn >= 0 else 0.0
+		deficit = -pn if pn < 0 else 0.0
+		row = [a, g, pn, c, trade, exp_, cur_p2p, cur_base, deficit + c - trade, deficit + c]
+		tot = [t + v for t, v in zip(tot, row)]
+		print(f"{h.strftime('%Y-%m-%d %H:%M'):<17}" + "".join(f"{v:>14.3f}" for v in row))
+	print(f"{'TOTAL':<17}" + "".join(f"{v:>14.3f}" for v in tot))
+	print("[scenario] input series as CSV:")
+	print("hour_utc,prosumer_consumption_kwh,prosumer_generation_kwh,consumer_consumption_kwh")
+	for h, a, g, c in zip(hours, pc, pg, cc):
+		print(f"{h.strftime('%Y-%m-%d %H:%M')},{a},{g},{c}")
+	print()
 
 
 
@@ -180,7 +231,8 @@ CO2 = CFG["resolution"]["co2_factor"]
 DS = {**DATASET, **CFG.get("dataset", {})}
 TXC = {**TX, **CFG.get("tx", {})}
 SC = select_scenario(DS["csv"], CAP, DS["steps"], DS["max_hourly_kwh"], DS["combine_consumers"],
-					 DS["min_gen_kwh"], DS["max_ramp_ratio"], DS["max_gen_kwh"])
+					 DS["min_gen_kwh"], DS["max_ramp_ratio"], DS["max_gen_kwh"], DS)
+print_scenario(SC, CAP)
 N = SC["steps"]
 PRO, CON = CFG["households"]["prosumer"], CFG["households"]["consumer"]
 IDS = [PRO["id"], CON["id"]]
@@ -425,6 +477,65 @@ def post_reading(i, h, c, g, ts):
 		print(f"[send] WARNING step {i} {h['id']}: hub rejected the reading")
 
 
+def claim_executed(household_id, ts_ms):
+	"""True if InfluxDB holds an 'executed' claim event for this household at this step's timestamp."""
+	s = ts_ms // 1000
+	q = f'''from(bucket: "{CFG["influx"]["bucket"]}") |> range(start: {s}, stop: {s + STEP})
+	  |> filter(fn: (r) => r._measurement == "claim_events" and r.householdId == "{household_id}" and r.status == "executed")
+	  |> count()'''
+	try:
+		return any(float(r["_value"]) > 0 for r in flux(q))
+	except requests.exceptions.RequestException:
+		return False
+
+
+def claim_failed(household_id, ts_ms):
+	"""True if the hub logged a 'failed' claim event for this household at this step's timestamp."""
+	s = ts_ms // 1000
+	q = f'''from(bucket: "{CFG["influx"]["bucket"]}") |> range(start: {s}, stop: {s + STEP})
+	  |> filter(fn: (r) => r._measurement == "claim_events" and r.householdId == "{household_id}" and r.status == "failed")
+	  |> count()'''
+	try:
+		return any(float(r["_value"]) > 0 for r in flux(q))
+	except requests.exceptions.RequestException:
+		return False
+
+
+def residuals_written(ts_ms):
+	"""True if the hub has written the grid_residual row for BOTH households at this step's timestamp."""
+	s = ts_ms // 1000
+	q = f'''from(bucket: "{CFG["influx"]["bucket"]}") |> range(start: {s}, stop: {s + STEP})
+	  |> filter(fn: (r) => r._measurement == "grid_residual" and r._field == "export")
+	  |> group(columns: ["householdId"]) |> count()'''
+	try:
+		got = {r["householdId"] for r in flux(q) if float(r["_value"]) > 0}
+	except requests.exceptions.RequestException:
+		return False
+	return all(h in got for h in IDS)
+
+
+def wait_step_settled(i, ts, has_claim):
+	"""
+		Block until step i is fully processed: the prosumer's generation claim is executed (if there is one)
+		and both residual rows exist. Sending the next step earlier lets the hub close this step while the claim
+		is still pending, which drops the P2P trade for it (hub log: "claim(s) still pending, matching without them").
+		On timeout the run continues and verify() reports whatever is missing.
+	"""
+	limit = CFG["timing"].get("step_settle_seconds", 180)
+	deadline = time.time() + limit
+	t0 = time.time()
+	while time.time() < deadline:
+		if has_claim and claim_failed(PRO["id"], ts):
+			sys.exit(f"[send] step {i}: the hub reports the generation claim FAILED. Most likely this epoch was already claimed "
+					 f"on-chain by an earlier run (same household + timestamp = same claim id), or the relayer lacks gas. "
+					 f"Check: docker compose logs relayer --tail 50. Wait until the earlier run's window is past, then rerun.")
+		if (not has_claim or claim_executed(PRO["id"], ts)) and residuals_written(ts):
+			print(f"[send] step {i} settled after {time.time() - t0:.0f}s")
+			return
+		time.sleep(2)
+	print(f"[send] WARNING step {i} not settled within {limit}s, continuing (expect a verify failure for this step)")
+
+
 def send():
 	"""
 		Send known energy data to the energyhub for the end-to-end test.
@@ -438,7 +549,9 @@ def send():
 		Returns:
 		- dict: A dictionary containing the base step used for sending the energy data.
 	"""
-	base_step = int(time.time() // STEP) - N * random.randint(1, 4)
+	# Claim IDs depend on household + epoch and persist on-chain, so a window that overlaps an earlier run
+	# makes the relayer's submitClaim revert. Ending the window at "now" keeps runs more than N steps apart disjoint.
+	base_step = int(time.time() // STEP) - N
 	json.dump({"base_step": base_step}, open("last_run.json", "w"))
 	print(f"[send] base step {base_step} ({base_step * STEP}s epoch), {N} steps, hub timeout {POST_TIMEOUT}s")
 	for i in range(N):
@@ -446,6 +559,7 @@ def send():
 		for h, c, g in ((CON, SC["consumer_consumption"][i], 0.0),
 						(PRO, SC["prosumer_consumption"][i], SC["prosumer_generation"][i])):
 			post_reading(i, h, c, g, ts)
+		wait_step_settled(i, ts, SC["prosumer_generation"][i] > 0)
 		time.sleep(CFG["timing"]["send_gap_seconds"])
 	return {"base_step": base_step}
 

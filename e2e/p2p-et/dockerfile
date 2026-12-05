@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /e2e
-COPY Dataset-prepration/household_energy_processed.csv /e2e/household_energy_processed.csv
+COPY dataset-prepration/household_energy_processed.csv /e2e/household_energy_processed.csv
 
 COPY requirements.txt .
 RUN pip install -r requirements.txt

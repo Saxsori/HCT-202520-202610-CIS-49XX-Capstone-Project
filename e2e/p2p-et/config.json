@@ -1,5 +1,5 @@
 {
-	"energyhub_url": "${DOCKER_ENERGYHUB_URL:-http://energy-hub:3000}/energy",
+	"energyhub_url": "${DOCKER_ENERGYHUB_URL:-http://energy-hub:3300}/energy",
 	"admin_url": "${DOCKER_ADMIN_API_URL:-http://admin-dash:8000}",
 	"wallet_connect_path": "/api/wallet/connect",
 	"signature_message": "${WALLET_SIGNATURE_MESSAGE}",
@@ -7,12 +7,12 @@
 	"influx": {
 		"url": "${INFLUXDB_URL:-http://influxdb:8086}",
 		"org": "${INFLUXDB_ORG}",
-		"token": "${INFLUXDB_ADMIN_TOKEN}",
+		"token": "${INFLUXDB_TOKEN}",
 		"bucket": "${INFLUXDB_BUCKET:-homecapstone_bucket}"
 	},
 
 	"chain": {
-		"rpc_url":       "${ETHEREUM_RPC_URL:-http://hardhat:8545}",
+		"rpc_url":       "${ETHEREUM_RPC_URL:-https://eth-sepolia.g.alchemy.com/v2/nwLDJXhfVk2cWz-NuLYbC}",
 		"energy_token":  "${json:./contracts/contract-address.json:EnergyToken}",
 		"payment_token": "${json:./contracts/contract-address.json:PaymentToken}",
 		"settlement":    "${json:./contracts/contract-address.json:EnergySettlement}"
@@ -35,9 +35,6 @@
 	},
 
 	"scenario": {
-		"steps": 24,
-		"prosumer_consumption": [0.5,0.5,0.5,0.5,0.5,0.6,0.8,1.0,0.9,0.7,0.6,0.6,0.7,0.6,0.6,0.7,0.9,1.2,1.5,1.8,1.6,1.2,0.8,0.6],
-		"prosumer_generation":  [0,0,0,0,0,0,0.4,1.2,2.2,3.0,3.6,3.9,4.0,3.9,3.6,3.0,2.2,1.2,0.4,0,0,0,0,0],
-		"consumer_consumption": [0.4,0.4,0.4,0.4,0.4,0.5,0.9,1.1,1.0,0.8,0.7,0.7,0.8,0.7,0.7,0.8,1.0,1.3,1.6,1.9,1.7,1.3,0.9,0.6]
+		"steps": 24
 	}
 }

@@ -19,7 +19,7 @@ const provider = new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL!);
 const baseWallet = new ethers.Wallet(process.env.WALLET_ADDRESS_1_PRIVATE_KEY!, provider);
 const wallet = new ethers.NonceManager(baseWallet);
 
-const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi.abi, wallet);
+const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi, wallet);
 
 let queue: Promise<void> = Promise.resolve();
 
@@ -96,9 +96,20 @@ async function reject(claimId: string, reason: string) {
 async function main() {
 
 	const redisClient = createClient({
-		url: REDIS_URL
+		url: REDIS_URL,
+		socket: {
+			reconnectStrategy: (retries, cause) => {
+				console.error(`[Attestor 1][ERROR] Redis connection failed (attempt ${retries}):`, cause);
+				if (retries >= 10) return new Error('Redis unreachable, giving up');
+				return Math.min(retries * 200, 2000);
+			},
+		},
 	});
 
+	redisClient.on('error', (err) => console.error('[Attestor 1][REDIS ERROR]', err));
+	redisClient.on('reconnecting', () => console.warn('[Attestor 1][REDIS] reconnecting...'));
+	redisClient.on('ready', () => console.log('[Attestor 1][REDIS] ready'));
+	
 	await redisClient.connect();
 
 	await redisClient.subscribe('production:claims', async (message) => {
@@ -113,7 +124,9 @@ async function main() {
 }
 
 
+
+
 main().catch((error) => {
-	console.error('[Attestor 1][ERROR] Main function failed:', error);
+	console.error('[Attestor 1][FAIL] Main function failed:', error);
 	process.exitCode = 1;
 });

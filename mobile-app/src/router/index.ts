@@ -1,4 +1,5 @@
-import { createRouter, createWebHistory, RouteRecordRaw  } from '@ionic/vue-router';
+import { createRouter, createWebHistory  } from '@ionic/vue-router';
+import { RouteRecordRaw } from 'vue-router';
 import HomePage from '@/views/HomePage.vue';
 import LoginPage from '@/views/LoginPage.vue';
 import EnergyForcast from '@/views/EnergyForcast.vue';

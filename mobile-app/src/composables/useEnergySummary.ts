@@ -9,7 +9,8 @@ export interface EnergyTotals {
 	imported: number;
 }
 
-const RELAYER_URL = import.meta.env.VITE_ENERGYHUB_URL || 'http://localhost:3000';
+const HUB_API_URL = import.meta.env.VITE_ENERGYHUB_URL;
+const HUB_API_TOKEN = import.meta.env.VITE_HUB_API_TOKEN;
 
 const EMPTY: EnergyTotals = { generated: 0, consumed: 0, exported: 0, imported: 0 };
 
@@ -28,7 +29,10 @@ function periodWindows(period: SummaryPeriod, now = new Date()) {
 
 async function fetchTotals(householdId: string, start: Date, stop: Date): Promise<EnergyTotals> {
 	const params = new URLSearchParams({ start: start.toISOString(), stop: stop.toISOString() });
-	const res = await fetch(`${RELAYER_URL}/energy/${encodeURIComponent(householdId)}/summary?${params}`);
+	const res = await fetch(
+		`${HUB_API_URL}/energy/${encodeURIComponent(householdId)}/summary?${params}`,
+		{ headers: { 'X-API-Token': HUB_API_TOKEN } },
+	);
 	if (!res.ok) throw new Error(`Summary request failed (${res.status})`);
 	return res.json();
 }

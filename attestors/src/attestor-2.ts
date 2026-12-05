@@ -1,7 +1,6 @@
 import { createClient } from 'redis';
 import { ethers } from 'ethers';
 import EnergyMintAttestorAbi from './contracts/EnergyMintAttestor.json';
-import { resolveHouseholdIdToAddress } from './claim-utils';
 import deployment from './contracts/contract-address.json';
 
 
@@ -20,7 +19,7 @@ const provider = new ethers.JsonRpcProvider(process.env.ETHEREUM_RPC_URL!);
 const baseWallet = new ethers.Wallet(process.env.WALLET_ADDRESS_2_PRIVATE_KEY!, provider);
 const wallet = new ethers.NonceManager(baseWallet);
 
-const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi.abi, wallet);
+const minAttestorContract = new ethers.Contract(EMA_CONTRACT_ADDRESS, EnergyMintAttestorAbi, wallet);
 
 let queue: Promise<void> = Promise.resolve();
 
@@ -36,7 +35,8 @@ async function processClaim(message: string) {
 		if (previous !== undefined && previous > 0) {
 			const jumpRatio = amount / previous;
 			if (jumpRatio > MAX_JUMP_RATIO) {
-				console.error(`[Attestor 2][REJECTED] Claim amount ${amount} kW is an implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)}). ClaimId=${claimId}, HouseholdId=${householdId}`);
+				console.error(`[Attestor 2][REJECTED] Claim amount ${amount} kW is an implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)}). 
+				ClaimId=${claimId}, HouseholdId=${householdId}`);
 				return reject(claimId, `implausible jump from previous claim ${previous} kW (jump ratio: ${jumpRatio.toFixed(2)})`);
 			}
 		}
@@ -70,8 +70,20 @@ async function reject(claimId: string, reason: string) {
 
 async function main () {
 	const redisClient = createClient({
-		url: REDIS_URL
+		url: REDIS_URL,
+		socket: {
+			reconnectStrategy: (retries, cause) => {
+				console.error(`[Attestor 2][ERROR] Redis connection failed (attempt ${retries}):`, cause);
+				if (retries >= 10) return new Error('Redis unreachable, giving up');
+				return Math.min(retries * 200, 2000);
+			},
+		},
 	});
+
+	redisClient.on('error', (err) => console.error('[Attestor 2][REDIS ERROR]', err));
+	redisClient.on('reconnecting', () => console.warn('[Attestor 2][REDIS] reconnecting...'));
+	redisClient.on('ready', () => console.log('[Attestor 2][REDIS] ready'));
+
 
 	await redisClient.connect();
 

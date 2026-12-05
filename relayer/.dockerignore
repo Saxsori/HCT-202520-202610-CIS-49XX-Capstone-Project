@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.gitignore
+.env*
+*.md
+Dockerfile
+dev.dockerfile
+__pycache__
+*.pyc
+.venv
+db/*.db
+coverage

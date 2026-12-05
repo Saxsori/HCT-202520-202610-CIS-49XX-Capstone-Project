@@ -1,8 +1,4 @@
 import { ref } from 'vue';
-import { ethers } from 'ethers';
-import EnergySettlementAbi from '@/contracts/EnergySettlement.json';
-import deployment from '@/contracts/contract-address.json';
-import { useHouseholdWalletLink } from './useHouseholdWalletLink';
 
 export type SettlementDirection = 'earned' | 'spent';
 
@@ -13,81 +9,68 @@ export interface SettlementTx {
 	energyKwh: number;
 	paymentAed: number;
 	timestamp: Date;
-	txHash: string;
 }
 
-const RPC_URL = import.meta.env.VITE_RPC_URL;
-// Energy and payment tokens both use 18 decimals (1 energy token = 1 kWh, 1 payment token = 1 AED)
-const TOKEN_DECIMALS = 18;
+interface ApiItem {
+	time: string;
+	seller: string;
+	buyer: string;
+	amountKwh: number;
+	unitPrice: number;
+	payment: number;
+	txHash: string | null;
+}
 
-const transactions = ref<SettlementTx[]>([]);
-const loading = ref(false);
-const error = ref<string | null>(null);
+const HUB_URL = (import.meta.env.VITE_ENERGYHUB_URL ?? '').replace(/\/+$/, ''); // must end in /api/hub
+const HUB_TOKEN = import.meta.env.VITE_HUB_API_TOKEN ?? '';
 
-// The settlement history is fetched from the blockchain by querying the EnergySettlement contract for MatchSettled events.
 export function useSettlementHistory() {
-	const { getHouseholdByWalletAddress } = useHouseholdWalletLink();
+	const transactions = ref<SettlementTx[]>([]);
+	const loading = ref(false);
+	const error = ref<string | null>(null);
 
-	function shortAddress(address: string) {
-		return `${address.slice(0, 6)}…${address.slice(-4)}`;
-	}
-
-	// Resolve each counterparty address to its household id once, fall back to a short address
-	async function resolveCounterparties(addresses: string[]) {
-		const unique = [...new Set(addresses)];
-		const names = await Promise.all(
-			unique.map(addr => getHouseholdByWalletAddress(addr).catch(() => shortAddress(addr)))
-		);
-		return new Map(unique.map((addr, i) => [addr, names[i]]));
-	}
-
-	// MatchSettled is only emitted when both energy and payment actually moved,
-	// and its from/to are indexed so we can filter by our wallet on the node
-	async function fetchHistory(walletAddress: string) {
-		if (!walletAddress) return;
+	async function fetchHistory(householdId: string) {
 		loading.value = true;
 		error.value = null;
-
 		try {
-			const provider = new ethers.JsonRpcProvider(RPC_URL);
-			const contract = new ethers.Contract(deployment.EnergySettlement, EnergySettlementAbi.abi, provider);
+			if (!HUB_URL) throw new Error('VITE_HUB_URL is not set');
+			if (!HUB_TOKEN) throw new Error('VITE_HUB_API_TOKEN is not set');
 
-			const [sold, bought] = await Promise.all([
-				contract.queryFilter(contract.filters.MatchSettled(walletAddress, null)),
-				contract.queryFilter(contract.filters.MatchSettled(null, walletAddress)),
-			]);
+			const params = new URLSearchParams({
+				start: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(), // required by the API
+				household: householdId,
+				page: '1',
+				pageSize: '100',
+			});
 
-			const logs = [
-				...sold.map(log => ({ log, direction: 'earned' as const })),
-				...bought.map(log => ({ log, direction: 'spent' as const })),
-			].filter((entry): entry is { log: ethers.EventLog; direction: SettlementDirection } => entry.log instanceof ethers.EventLog);
+			const url = `${HUB_URL}/settlements?${params}`;
+			const res = await fetch(url, { headers: { 'X-API-Token': HUB_TOKEN } });
 
-			const blockNumbers = [...new Set(logs.map(({ log }) => log.blockNumber))];
-			const blocks = await Promise.all(blockNumbers.map(n => provider.getBlock(n)));
-			const blockTimes = new Map(blockNumbers.map((n, i) => [n, (blocks[i]?.timestamp ?? 0) * 1000]));
+			// read as text first: Caddy answers 401/404 with plain text, not JSON
+			const text = await res.text();
+			let body: any = null;
+			try { body = JSON.parse(text); } catch { /* not JSON */ }
 
-			const counterparties = await resolveCounterparties(
-				logs.map(({ log, direction }) => direction === 'earned' ? log.args.to : log.args.from)
-			);
+			if (!res.ok || body === null) {
+				throw new Error(`HTTP ${res.status} from ${url}: ${body?.error ?? text.slice(0, 120)}`);
+			}
 
-			transactions.value = logs
-				.map(({ log, direction }) => {
-					const other = direction === 'earned' ? log.args.to : log.args.from;
-					return {
-						id: `${log.transactionHash}-${log.index}`,
-						direction,
-						counterparty: counterparties.get(other) ?? shortAddress(other),
-						energyKwh: Number(ethers.formatUnits(log.args.amount, TOKEN_DECIMALS)),
-						// The ABI calls this arg `price`, but the contract emits the total payment (amount * price)
-						paymentAed: Number(ethers.formatUnits(log.args.price, TOKEN_DECIMALS)),
-						timestamp: new Date(blockTimes.get(log.blockNumber) ?? 0),
-						txHash: log.transactionHash,
-					};
-				})
-				.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
-		} catch (err) {
-			console.error('Failed to fetch settlement history', err);
-			error.value = 'Could not load transactions';
+			const items: ApiItem[] = body.transactions?.items ?? [];
+			transactions.value = items.map((r, i) => {
+				const earned = r.seller === householdId;
+				return {
+					id: r.txHash ? `${r.txHash}-${i}` : `${r.time}-${r.seller}-${r.buyer}-${i}`,
+					direction: earned ? 'earned' : 'spent',
+					counterparty: earned ? r.buyer : r.seller,
+					energyKwh: r.amountKwh,
+					paymentAed: r.payment,
+					timestamp: new Date(r.time),
+				};
+			});
+		} catch (e: any) {
+			console.error('Failed to fetch settlement history:', e);
+			error.value = 'Could not load transactions.';
+			transactions.value = [];
 		} finally {
 			loading.value = false;
 		}

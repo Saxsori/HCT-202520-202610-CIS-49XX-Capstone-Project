@@ -30,5 +30,5 @@ node_modules/
 /platforms
 /plugins
 /www
-
-contracts/
+ios/
+mobile.env

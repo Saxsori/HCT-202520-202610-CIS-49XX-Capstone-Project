@@ -2,7 +2,7 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import { secureStorage } from './secureStorage'
 
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL!
+const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL!
 
 export const api = axios.create({
   baseURL: API_BASE_URL,

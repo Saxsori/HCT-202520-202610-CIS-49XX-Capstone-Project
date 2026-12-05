@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 class MetricsService:
 	@staticmethod
 	def get_metrics() -> SystemMetrics:
-		response = requests.get(f"{settings.ENERGYHUB_URL_DOCKER}/metrics")
+		response = requests.get(f"{settings.DOCKER_ENERGYHUB_URL}/metrics")
 		# Check if the response is successful < 200  or >= 300
 		if response.status_code < 200 or response.status_code >= 300:
 			logger.error(f"[Admin] [Metric Service] Error fetching metrics from energyhub {response.url} {response.status_code} {response.json()}")

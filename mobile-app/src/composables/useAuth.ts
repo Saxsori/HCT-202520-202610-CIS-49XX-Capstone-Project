@@ -2,7 +2,6 @@ import { ref, computed } from 'vue'
 import { api } from '../services/api'
 import { secureStorage } from '../services/secureStorage'
 
-
 interface Household {
 	id: string
 	household_id: string
@@ -13,16 +12,20 @@ interface Household {
 	household_location?: string | null
 }
 
-
 const user = ref<Household | null>(null)
 const isInitialized = ref(false)
 const isAuthenticated = computed(() => user.value !== null)
-
 
 async function clearSession(): Promise<void> {
 	await secureStorage.removeAccessToken()
 	await secureStorage.removeRefreshToken()
 	user.value = null
+}
+
+// Throws on failure so callers can decide what to do
+async function fetchCurrentUser(): Promise<void> {
+	const { data } = await api.get('/auth/me')
+	user.value = data
 }
 
 async function refreshSession(refreshToken: string): Promise<boolean> {
@@ -38,22 +41,21 @@ async function refreshSession(refreshToken: string): Promise<boolean> {
 	}
 }
 
-
 async function login(householdId: string, password: string, deviceId: string | null): Promise<void> {
-	const { data } = await api.post('/auth/login', { household_id: householdId, password, device_id: deviceId })
+	const { data } = await api.post('/auth/login', {
+		household_id: householdId,
+		password,
+		device_id: deviceId,
+	})
 	await secureStorage.setAccessToken(data.access_token)
 	await secureStorage.setRefreshToken(data.refresh_token)
-	await fetchCurrentUser()
-}
 
-async function fetchCurrentUser(): Promise<void> {
 	try {
-		const { data } = await api.get('/auth/me')
-		user.value = data
+		await fetchCurrentUser()
 	} catch (error) {
-		user.value = null
+		await clearSession() // don't keep tokens for a session that isn't usable
+		throw error
 	}
-	isInitialized.value = true
 }
 
 async function logout(): Promise<void> {
@@ -65,9 +67,7 @@ async function logout(): Promise<void> {
 	} catch (error) {
 		console.error('Error during logout:', error)
 	} finally {
-		await secureStorage.removeAccessToken()
-		await secureStorage.removeRefreshToken()
-		user.value = null
+		await clearSession()
 	}
 }
 
@@ -76,16 +76,14 @@ async function init(): Promise<void> {
 	try {
 		const accessToken = await secureStorage.getAccessToken()
 		const refreshToken = await secureStorage.getRefreshToken()
-	
+
 		if (accessToken) {
 			try {
 				await fetchCurrentUser()
 			} catch (error) {
 				console.error('Error fetching current user during init:', error)
-				if (refreshToken)
-					await refreshSession(refreshToken)
-				else
-					await clearSession()
+				if (refreshToken) await refreshSession(refreshToken)
+				else await clearSession()
 			}
 		} else if (refreshToken) {
 			await refreshSession(refreshToken)
@@ -95,10 +93,8 @@ async function init(): Promise<void> {
 	}
 }
 
-window.addEventListener('auth:logout', async () => {
-	await secureStorage.removeAccessToken()
-	await secureStorage.removeRefreshToken()
-	user.value = null
+window.addEventListener('auth:logout', () => {
+	void clearSession()
 })
 
 export function useAuth() {

@@ -17,7 +17,7 @@ templates = Jinja2Templates(directory="templates")
 def get_household_service(db: Session = Depends(get_db)) -> HouseholdService:
     return HouseholdService(
         UserRepository(db),
-        settings.ENERGYHUB_URL_DOCKER,
+        settings.DOCKER_ENERGYHUB_URL,
         tz_name=settings.LOCAL_TIMEZONE,
         silent_after_minutes=settings.SILENT_AFTER_MINUTES,
     )

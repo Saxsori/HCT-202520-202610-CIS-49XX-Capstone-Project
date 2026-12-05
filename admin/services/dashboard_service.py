@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 class DashboardService:
 	@staticmethod
 	def get_dashboard() -> DashboardPayload:
-		response = requests.get(f"{settings.ENERGYHUB_URL_DOCKER}/dashboard", timeout=10)
+		response = requests.get(f"{settings.DOCKER_ENERGYHUB_URL}/dashboard", timeout=10)
 		if response.status_code != 200:
 			logger.error("Error fetching dashboard from energyhub")
 			raise Exception("Error fetching dashboard from energyhub")

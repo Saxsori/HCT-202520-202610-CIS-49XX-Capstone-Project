@@ -37,15 +37,15 @@
               <ion-icon :icon="helpCircleOutline" />
             </button>
           </div>
-		<p class="tile-value">{{ displayPrice !== null ? displayPrice.toFixed(3) : '—' }}</p>
-		<p class="tile-unit">AED per kWh</p>
-		<p class="tile-sub">
-		{{ avgPrice !== null
-			? `${totalSpent.toFixed(2)} AED ÷ ${energyBought.toFixed(2)} kWh`
-			: priceIsFallback
-			? `No purchases in this period · showing your all-time average`
-			: 'You haven\'t bought any energy yet' }}
-		</p>
+          <p class="tile-value">{{ displayPrice !== null ? displayPrice.toFixed(3) : '—' }}</p>
+          <p class="tile-unit">AED per kWh</p>
+          <p class="tile-sub">
+            {{ avgPrice !== null
+              ? `${totalSpent.toFixed(2)} AED ÷ ${energyBought.toFixed(2)} kWh`
+              : priceIsFallback
+              ? `No purchases in this period · showing your all-time average`
+              : 'You haven\'t bought any energy yet' }}
+          </p>
         </div>
       </div>
 
@@ -94,9 +94,9 @@
         <ion-card-content>
           <div class="card-header">
             <p class="eyebrow">ALL TRANSFERS</p>
-            <span v-if="walletAddress" class="status-badge success">
+            <span v-if="householdId" class="status-badge success">
               <span class="status-dot" />
-              {{ shortAddress(walletAddress) }}
+              {{ householdId }}
             </span>
           </div>
 
@@ -149,9 +149,8 @@
             />
           </ion-popover>
 
-          <div v-if="!walletAddress" class="tx-empty column">
-            <p class="empty-text">{{ walletError || 'Connect your MetaMask wallet to see your transfers.' }}</p>
-            <ion-button size="small" fill="outline" @click="connectWallet">Connect MetaMask</ion-button>
+          <div v-if="!householdId" class="tx-empty column">
+            <p class="empty-text">Sign in to see your transfers.</p>
           </div>
           <div v-else-if="loading && !transfers.length" class="tx-empty">
             <ion-spinner name="dots" />
@@ -246,39 +245,36 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch } from 'vue';
 import {
   IonPage, IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonBackButton,
   IonCard, IonCardContent, IonIcon, IonButton, IonSpinner,
   IonRefresher, IonRefresherContent, IonPopover, IonDatetime,
-  IonSelect, IonSelectOption, IonModal,
+  IonSelect, IonSelectOption, IonModal, onIonViewWillEnter,
   type RefresherCustomEvent,
 } from '@ionic/vue';
 import {
   arrowUpOutline, arrowDownOutline, calendarOutline, chevronExpandOutline, helpCircleOutline,
 } from 'ionicons/icons';
 import { useTransferHistory } from '@/composables/useTransferHistory';
-import { PRICE_CONSTANTS } from '@/utils/pricing'; // adjust the path to where your pricing file lives
+import { useAuth } from '@/composables/useAuth';
+import { PRICE_CONSTANTS } from '@/utils/pricing';
 
 const { BASE_PRICE_PER_KWH, MIN_PRICE_PER_KWH, MAX_PRICE_PER_KWH } = PRICE_CONSTANTS;
 
+const { user } = useAuth();
 const { transfers, loading, error, loadTransfers } = useTransferHistory();
 
-// Wallet address comes from MetaMask and follows account switches automatically
-const walletAddress = ref('');
-const walletError = ref('');
+const householdId = computed(() => user.value?.household_id || '');
+const reload = () => loadTransfers(householdId.value);
 
-const reload = () => loadTransfers(walletAddress.value);
+const shortAddress = (a: string) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 
-const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-
-// Same semantics as the wallet page:
 // Sent (energy shared) = earned, Received (energy received) = spent
 type TransferType = 'Sent' | 'Received';
 type Direction = 'earned' | 'spent';
 const direction = (type: TransferType): Direction => (type === 'Sent' ? 'earned' : 'spent');
 
-// Filter: All / Earned / Spent (underlying keys stay Sent / Received)
 type Filter = 'All' | TransferType;
 const filters: { key: Filter; label: string }[] = [
   { key: 'All',      label: 'All' },
@@ -296,7 +292,7 @@ const dayKey = (ms: number) => {
 };
 
 const todayKey = dayKey(Date.now());
-const selectedDate = ref<string | null>(todayKey); // default: today
+const selectedDate = ref<string | null>(todayKey);
 const popover = ref<any>(null);
 
 const dateLabel = computed(() => {
@@ -311,48 +307,41 @@ const periodLabel = computed(() => (selectedDate.value ? dateLabel.value : 'All 
 function onDateChange(e: CustomEvent) {
   const v = e.detail.value;
   selectedDate.value = typeof v === 'string' ? v.slice(0, 10) : null;
-  popover.value?.$el.dismiss(); // close after picking
+  popover.value?.$el.dismiss();
 }
 
-// Highlight the days that actually have transfers
 const daysWithTransfers = computed(() => new Set(transfers.value.map(t => dayKey(t.timestamp))));
 const highlightedDates = (iso: string) =>
   daysWithTransfers.value.has(iso.slice(0, 10))
     ? { textColor: 'var(--ion-color-primary)', backgroundColor: 'rgba(var(--ion-color-primary-rgb), 0.12)' }
     : undefined;
 
-// ---- Household filter ----
-const selectedHousehold = ref(''); // '' = all, otherwise the counterparty wallet address (lowercase)
+// ---- Household filter (counterparty household ID, lowercase) ----
+const selectedHousehold = ref('');
 
-// One option per counterparty that appears in the transfers
 const householdOptions = computed(() => {
   const seen = new Map<string, string>();
   for (const t of transfers.value) {
     const key = t.counterparty.toLowerCase();
-    if (!seen.has(key)) {
-      seen.set(key, t.householdId ? String(t.householdId) : shortAddress(t.counterparty));
-    }
+    if (!seen.has(key)) seen.set(key, t.householdId ? String(t.householdId) : shortAddress(t.counterparty));
   }
   return [...seen]
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 });
 
-// If the selected household disappears (account switch, reload), go back to "all"
 watch(householdOptions, opts => {
   if (selectedHousehold.value && !opts.some(o => o.value === selectedHousehold.value)) {
     selectedHousehold.value = '';
   }
 });
 
-// ---- Combined filter ----
-// householdScoped → used by the monthly chart (ignores the date)
-// scoped          → used by the totals (household + date)
-// filtered        → used by the list (household + date + Earned/Spent)
+// ---- Combined filters ----
+// householdScoped → monthly chart (ignores the date)
+// scoped          → totals (household + date)
+// filtered        → list (household + date + Earned/Spent)
 const householdScoped = computed(() =>
-  transfers.value.filter(t =>
-    !selectedHousehold.value || t.counterparty.toLowerCase() === selectedHousehold.value
-  )
+  transfers.value.filter(t => !selectedHousehold.value || t.counterparty.toLowerCase() === selectedHousehold.value)
 );
 const scoped = computed(() =>
   householdScoped.value.filter(t => !selectedDate.value || dayKey(t.timestamp) === selectedDate.value)
@@ -361,30 +350,26 @@ const filtered = computed(() =>
   scoped.value.filter(t => filter.value === 'All' || t.type === filter.value)
 );
 
-// ---- Totals (for the selected period) ----
+// ---- Totals ----
 const sum = (rows: typeof transfers.value, type: TransferType, key: 'payment' | 'amount') =>
   rows.filter(t => t.type === type).reduce((s, t) => s + t[key], 0);
 
-const totalEarned  = computed(() => sum(scoped.value, 'Sent', 'payment'));     // AED received
-const totalSpent   = computed(() => sum(scoped.value, 'Received', 'payment')); // AED paid
-const energySold   = computed(() => sum(scoped.value, 'Sent', 'amount'));      // kWh sold
-const energyBought = computed(() => sum(scoped.value, 'Received', 'amount'));  // kWh bought
+const totalEarned  = computed(() => sum(scoped.value, 'Sent', 'payment'));
+const totalSpent   = computed(() => sum(scoped.value, 'Received', 'payment'));
+const energySold   = computed(() => sum(scoped.value, 'Sent', 'amount'));
+const energyBought = computed(() => sum(scoped.value, 'Received', 'amount'));
 
-// Average price the customer actually paid per kWh
-const avgPrice = computed(() =>
-  energyBought.value > 0 ? totalSpent.value / energyBought.value : null
-);
+const avgPrice = computed(() => (energyBought.value > 0 ? totalSpent.value / energyBought.value : null));
 
 const allTimeBought = computed(() => sum(householdScoped.value, 'Received', 'amount'));
 const allTimeSpent  = computed(() => sum(householdScoped.value, 'Received', 'payment'));
 const allTimeAvg    = computed(() => (allTimeBought.value > 0 ? allTimeSpent.value / allTimeBought.value : null));
 
-const displayPrice  = computed(() => avgPrice.value ?? allTimeAvg.value);
+const displayPrice    = computed(() => avgPrice.value ?? allTimeAvg.value);
 const priceIsFallback = computed(() => avgPrice.value === null && allTimeAvg.value !== null);
 
 const showPriceInfo = ref(false);
 
-// Plain-language comparison with the base price
 const priceInsight = computed(() => {
   if (avgPrice.value === null) return '';
   const ratio = avgPrice.value / BASE_PRICE_PER_KWH;
@@ -407,9 +392,7 @@ const monthMetric = ref<'spent' | 'earned'>('spent');
 const selectedMonth = ref(currentMonth);
 
 const monthly = computed(() => {
-  const rows = MONTHS.map((label, index) => ({
-    label, index, spent: 0, earned: 0, kwhBought: 0, kwhSold: 0,
-  }));
+  const rows = MONTHS.map((label, index) => ({ label, index, spent: 0, earned: 0, kwhBought: 0, kwhSold: 0 }));
   for (const t of householdScoped.value) {
     const d = new Date(t.timestamp);
     if (d.getFullYear() !== year) continue;
@@ -421,7 +404,6 @@ const monthly = computed(() => {
 });
 
 type MonthRow = (typeof monthly.value)[number];
-
 const monthValue = (m: MonthRow) => (monthMetric.value === 'spent' ? m.spent : m.earned);
 
 const maxMonth = computed(() => Math.max(0, ...monthly.value.map(monthValue)));
@@ -448,42 +430,13 @@ const monthCompare = computed(() => {
   return `${Math.abs(pct).toFixed(0)}% ${pct >= 0 ? 'more' : 'less'} than ${monthly.value[i - 1].label} (${prev.toFixed(2)} AED).`;
 });
 
-// ---- Wallet ----
-async function connectWallet() {
-  const eth = (window as any).ethereum;
-  if (!eth) {
-    walletError.value = 'MetaMask not found. Install it or open this page in the MetaMask browser.';
-    return;
-  }
-  try {
-    const accounts: string[] = await eth.request({ method: 'eth_requestAccounts' });
-    walletAddress.value = accounts[0] ?? '';
-    if (walletAddress.value) reload();
-  } catch (e: any) {
-    walletError.value = e?.message ?? 'Wallet connection was rejected';
-  }
-}
-
-// Fires when the user switches or disconnects the account in MetaMask
-function onAccountsChanged(accounts: string[]) {
-  walletAddress.value = accounts[0] ?? '';
-  if (walletAddress.value) reload();
-  else transfers.value = [];
-}
-
+// ---- Loading ----
 async function onRefresh(event: RefresherCustomEvent) {
-  if (walletAddress.value) await reload();
+  await reload();
   event.target.complete();
 }
 
-onMounted(() => {
-  const eth = (window as any).ethereum;
-  eth?.on?.('accountsChanged', onAccountsChanged);
-  connectWallet();
-});
-onBeforeUnmount(() => {
-  (window as any).ethereum?.removeListener?.('accountsChanged', onAccountsChanged);
-});
+onIonViewWillEnter(reload);
 </script>
 
 <style scoped>
@@ -530,7 +483,7 @@ onBeforeUnmount(() => {
 
 .card-header  { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 
-/* Wallet badge */
+/* Household badge */
 .status-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px; }
 .status-dot   { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .status-badge.success { color: var(--ion-color-primary); background: rgba(var(--ion-color-primary-rgb), 0.12); }

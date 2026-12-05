@@ -11,7 +11,7 @@ const CONTRACT_ADDRESS = deployment.EnergySettlement; // Ensure this matches the
 // const CONTRACT_ADDRESS = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 
 // Extract the ABI array
-const CONTRACT_ABI = energyTrackerArtifact.abi;
+const CONTRACT_ABI = energyTrackerArtifact;
 
 export interface EnergySettlement {
 	from: string; // householdId (temporary, replace with address later)

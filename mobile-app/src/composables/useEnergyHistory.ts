@@ -1,4 +1,3 @@
-
 import { ref, computed } from 'vue';
 
 export interface EnergyPoint {
@@ -14,8 +13,8 @@ interface EnergyHubReading {
   consumption: number;
 }
 
-const ENERGYHUB_URL =
-  import.meta.env.VITE_ENERGYHUB_URL ?? 'http://localhost:3000';
+const ENERGYHUB_URL = (import.meta.env.VITE_ENERGYHUB_URL ?? '').replace(/\/$/, '');
+const HUB_TOKEN = import.meta.env.VITE_HUB_API_TOKEN;
 
 const RANGE = '-30d';
 
@@ -31,9 +30,14 @@ const dayKey = (ms: number) => {
 async function queryRawReadings(
   householdId: string
 ): Promise<EnergyHubReading[]> {
-
   const response = await fetch(
-    `${ENERGYHUB_URL}/energy/${encodeURIComponent(householdId)}?from=${RANGE}`
+    `${ENERGYHUB_URL}/energy/${encodeURIComponent(householdId)}?from=${RANGE}`,
+    {
+      headers: {
+        Accept: 'application/json',
+        ...(HUB_TOKEN ? { 'X-API-Token': HUB_TOKEN } : {}),
+      },
+    }
   );
 
   if (!response.ok) {
@@ -55,13 +59,14 @@ export function useEnergyHistory() {
   const error = ref<string | null>(null);
   const selectedDate = ref('');
 
-  async function loadHistory(householdId: string) {
+  // silent = true refreshes the data in the background without showing the spinner
+  async function loadHistory(householdId: string, silent = false) {
     if (!householdId) {
       error.value = 'Household ID is not available';
       return;
     }
 
-    loading.value = true;
+    if (!silent) loading.value = true;
     error.value = null;
 
     try {
@@ -90,7 +95,6 @@ export function useEnergyHistory() {
             second: '2-digit',
           }),
         }));
-
     } catch (err: unknown) {
       console.error('Failed to load energy history', err);
 
@@ -98,9 +102,8 @@ export function useEnergyHistory() {
         err instanceof Error
           ? err.message
           : 'Could not load energy history';
-
     } finally {
-      loading.value = false;
+      if (!silent) loading.value = false;
     }
   }
 

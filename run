@@ -1,74 +1,123 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-
 DOCKER="${DOCKER:-docker}"
-COMPOSE_FILE="${COMPOSE_FILE:-./docker-compose.dev.yml}"
+COMPOSE_FILE="${COMPOSE_FILE:-./docker-compose.prod.yml}"
+ENV_FILE="${ENV_FILE:-./.env.prod}"
 IMAGE="${IMAGE:-e2e-test}"
 CONTAINER="${CONTAINER:-e2e-test}"
-NETWORK="${NETWORK:-hct-202520-202610-cis-49xx-capstone-project_e2e-network}"
-ENV_FILE="${ENV_FILE:-./.env}"
 CONTEXT="${CONTEXT:-./e2e/p2p-et}"
 SIM_IMAGE="${SIM_IMAGE:-hct-202520-202610-cis-49xx-capstone-project_household-simulator:latest}"
-# Check if stdout is a terminal to determine if we should use -t for docker run
+
+# services the e2e container must reach; their networks are discovered automatically
+E2E_SERVICES="${E2E_SERVICES:-influxdb redis relayer energy-hub admin-dash}"
+# networks the e2e container must NOT join (substring match)
+E2E_EXCLUDE="${E2E_EXCLUDE:-docker-api}"
+
+# -t only when attached to a terminal
 [[ -t 1 ]] && TTY="-it" || TTY="-i"
 
+compose() { "$DOCKER" compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
 
-compose() { "$DOCKER" compose -f "$COMPOSE_FILE" "$@"; }
+# read KEY from the env file: last occurrence wins (same as compose), tolerates
+# "export KEY=...", spaces, CRLF line endings and surrounding quotes
+get_env() {
+  grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$ENV_FILE" | tail -n1 \
+    | sed -E 's/^[^=]*=//; s/\r$//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/' || true
+}
 
+require_env_file() {
+  [[ -f "$ENV_FILE" ]] || { echo "env file not found: $ENV_FILE" >&2; exit 1; }
+}
 
 cmd_dev() {
+  require_env_file
   local detach=""
   [[ "${1:-}" == "-d" || "${1:-}" == "--detach" ]] && detach="-d"
+  # shellcheck disable=SC2086
   compose up --build $detach
 }
 
-
-cmd_down() { compose down ; }
-
-
+cmd_down() { require_env_file; compose down; }
 
 cmd_e2e() {
+  require_env_file
+
+  # InfluxDB token: INFLUXDB_TOKEN from the shell, else from the env file
+  local token="${INFLUXDB_TOKEN:-}"
+  [[ -n "$token" ]] || token="$(get_env INFLUXDB_TOKEN)"
+  [[ -n "$token" ]] || { echo "INFLUXDB_TOKEN is missing or empty in $ENV_FILE" >&2; exit 1; }
+
+  # collect the networks of the target services from the running stack
+  local nets="" svc cid n
+  for svc in $E2E_SERVICES; do
+    cid="$(compose ps -q "$svc" 2>/dev/null || true)"
+    if [[ -z "$cid" ]]; then
+      echo "service '$svc' is not running. Start the stack first: ./run dev -d" >&2
+      exit 1
+    fi
+    for n in $("$DOCKER" inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$cid"); do
+      [[ "$n" == *"$E2E_EXCLUDE"* ]] && continue
+      [[ " $nets " == *" $n "* ]] || nets="$nets $n"
+    done
+  done
+  nets="${nets# }"
+  [[ -n "$nets" ]] || { echo "no networks found for: $E2E_SERVICES" >&2; exit 1; }
+  echo "e2e networks: $nets"
+
   "$DOCKER" build -t "$IMAGE:latest" "$CONTEXT"
-  "$DOCKER" rm -f "$CONTAINER" || true
+  "$DOCKER" rm -f "$CONTAINER" >/dev/null 2>&1 || true
+
+  # docker run accepts only one network: create, connect the rest, then start
+  local first="${nets%% *}" rest="${nets#* }"
+  [[ "$rest" == "$nets" ]] && rest=""
+
+  # -e values override --env-file, so the container always gets the real INFLUXDB_TOKEN.
+  # INFLUXDB_ADMIN_TOKEN is set to the same value so an old config.json reference keeps working
+  # (it would otherwise receive the placeholder from .env.prod).
   # shellcheck disable=SC2086
-  "$DOCKER" run --rm $TTY --name "$CONTAINER" \
-    --network "$NETWORK" --env-file "$ENV_FILE" \
-    "$IMAGE:latest" "$@"
+  "$DOCKER" create $TTY --name "$CONTAINER" \
+    --network "$first" \
+    --env-file "$ENV_FILE" \
+    -e INFLUXDB_TOKEN="$token" \
+    "$IMAGE:latest" "$@" >/dev/null
+
+  # always remove the test container on exit; the exit code is preserved
+  trap '"$DOCKER" rm -f "$CONTAINER" >/dev/null 2>&1 || true' EXIT
+
+  for n in $rest; do
+    "$DOCKER" network connect "$n" "$CONTAINER"
+  done
+
+  "$DOCKER" start -ai "$CONTAINER"
 }
 
-
 cmd_clean() {
+  require_env_file
   case "${1:-}" in
     -e)
-      "$DOCKER" rm -f "$CONTAINER" || true
-      "$DOCKER" rmi -f "$IMAGE:latest" || true
+      "$DOCKER" rm -f "$CONTAINER" >/dev/null 2>&1 || true
+      "$DOCKER" rmi -f "$IMAGE:latest" >/dev/null 2>&1 || true
       ;;
     -v)
-      "$DOCKER" rm -f "$CONTAINER" || true
-      "$DOCKER" rmi -f "$IMAGE:latest" || true
+      "$DOCKER" rm -f "$CONTAINER" >/dev/null 2>&1 || true
+      "$DOCKER" rmi -f "$IMAGE:latest" >/dev/null 2>&1 || true
       compose down -v
       ;;
     -f)
-      # 1. e2e container + image
-      "$DOCKER" rm -f "$CONTAINER" || true
-      "$DOCKER" rmi -f "$IMAGE:latest" || true
+      "$DOCKER" rm -f "$CONTAINER" >/dev/null 2>&1 || true
+      "$DOCKER" rmi -f "$IMAGE:latest" >/dev/null 2>&1 || true
 
-      # 2. simulator containers (remove first: they sit on compose networks
-      #    and would block `compose down` from deleting those networks)
+      # simulator containers first: they sit on compose networks
       local sims
       sims="$("$DOCKER" ps -aq --filter "name=^sim_household_")"
       if [[ -n "$sims" ]]; then
         # shellcheck disable=SC2086
         "$DOCKER" rm -f $sims || true
       fi
+      "$DOCKER" rmi -f "$SIM_IMAGE" >/dev/null 2>&1 || true
 
-      # 3. simulator image
-      "$DOCKER" rmi -f "$SIM_IMAGE" || true
-
-      # 4. the whole compose stack and its images
       compose down --rmi all
       ;;
     *)
@@ -77,33 +126,37 @@ cmd_clean() {
   esac
 }
 
-
 cmd_help() {
-	cat <<'EOF'
+  cat <<'EOF'
 Usage: ./run <command>
 
-dev               start the dev stack (foreground)
-dev -d            start the dev stack (background)
-down              stop the dev stack
+dev               start the stack (foreground)
+dev -d            start the stack (background)
+down              stop the stack
 e2e               full test (setup + send + verify)
 skip-setup        send + verify only
 verify            re-verify the last run
-clean             remove dev + e2e containers and built images
-clean -c          remove e2e container and e2e image only
+clean             remove compose stack and its images
+clean -e          remove e2e container and image only
+clean -v          also wipe compose volumes (DB / Influx data)
 clean -f          remove EVERYTHING: e2e, sim_household_* containers,
                   simulator image, and the compose stack with its images
-clean -v          same, also wipe compose volumes (DB / Influx data)
 
-DOCKER='sudo docker' ./run.sh <cmd>   if not in the docker group
+The InfluxDB token is INFLUXDB_TOKEN from .env.prod (or from your shell).
+
+Env overrides:
+  DOCKER='sudo docker'        ENV_FILE=./.env.prod
+  E2E_SERVICES="influxdb redis relayer energy-hub admin-dash"
+  E2E_EXCLUDE=docker-api      (networks the test container must not join)
 EOF
 }
 
 case "${1:-help}" in
-	dev)         shift; cmd_dev "$@" ;;
-	down)        cmd_down ;;
-	e2e)         shift; cmd_e2e "$@" ;;
-	skip-setup)  cmd_e2e python e2e.py --skip-setup ;;
-	verify)      cmd_e2e python e2e.py --verify-only ;;
-	clean)       shift; cmd_clean "$@" ;;
-	*)           cmd_help ;;
+  dev)         shift; cmd_dev "$@" ;;
+  down)        cmd_down ;;
+  e2e)         shift; cmd_e2e "$@" ;;
+  skip-setup)  cmd_e2e python e2e.py --skip-setup ;;
+  verify)      cmd_e2e python e2e.py --verify-only ;;
+  clean)       shift; cmd_clean "$@" ;;
+  *)           cmd_help ;;
 esac

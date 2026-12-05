@@ -9,13 +9,15 @@ type WalletUser = {
 	wallet_address: string;
 	household_id: string;
 };
-const VITE_API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-const VITE_WALLET_SIGNATURE_MESSAGE = import.meta.env.VITE_WALLET_SIGNATURE_MESSAGE;
+
+const VITE_ADMIN_API_URL = import.meta.env.VITE_ADMIN_API_URL;
+const WALLET_SIGNATURE_MESSAGE = import.meta.env.VITE_WALLET_SIGNATURE_MESSAGE;
+
 export function useHouseholdWalletLink() {
     const { address, getSigner } = useWallet();
 
 	async function getWalletAddressbyHousehold(householdId: string) {
-		const res = await fetch(`${VITE_API_BASE_URL}/wallet/${householdId}`, {
+		const res = await fetch(`${VITE_ADMIN_API_URL}/wallet/${householdId}`, {
 			method: 'GET',
 		});
 
@@ -32,7 +34,7 @@ export function useHouseholdWalletLink() {
 	}
 
 	async function getHouseholdByWalletAddress(walletAddress: string) {
-		const res = await fetch(`${VITE_API_BASE_URL}/wallet/address/${walletAddress}`, {
+		const res = await fetch(`${VITE_ADMIN_API_URL}/wallet/address/${walletAddress}`, {
 			method: 'GET',
 		});
 
@@ -46,12 +48,13 @@ export function useHouseholdWalletLink() {
 
     async function linkHousehold(householdId: string) : Promise<WalletUser> {
         const signer = await getSigner();
-        const message = VITE_WALLET_SIGNATURE_MESSAGE + ` for household ${householdId}`;
+		if (!WALLET_SIGNATURE_MESSAGE) throw new Error('VITE_WALLET_SIGNATURE_MESSAGE is not set');
+        const message = WALLET_SIGNATURE_MESSAGE  + ` for household ${householdId}`;
         const signature = await signer.signMessage(message);
     	console.log('Signature received:', signature)
 		console.log(`Message: ${message}`);
 
-        const res = await fetch(`${VITE_API_BASE_URL}/wallet/connect`, {
+        const res = await fetch(`${VITE_ADMIN_API_URL}/wallet/connect`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -74,7 +77,7 @@ export function useHouseholdWalletLink() {
     }
 
 	async function unlinkHousehold(householdId: string) {
-		const res = await fetch(`${VITE_API_BASE_URL}/wallet/disconnect/${householdId}`, {
+		const res = await fetch(`${VITE_ADMIN_API_URL}/wallet/disconnect/${householdId}`, {
 			method: 'DELETE',
 		});
 

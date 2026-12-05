@@ -7,7 +7,7 @@ import os, sys, time, math, random, requests
 
 
 # Configuration
-SERVER_URL = os.environ.get("ENERGYHUB_URL_DOCKER", "http://energy-hub:3000/energy")
+SERVER_URL = os.environ.get("DOCKER_ENERGYHUB_URL")
 HOUSEHOLD_ID = os.environ.get("HOUSEHOLD_ID")
 HOUSEHOLD_TYPE = os.environ.get("HOUSEHOLD_TYPE", "consumer").lower()
 

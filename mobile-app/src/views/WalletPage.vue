@@ -187,7 +187,7 @@ async function loadAll() {
 
 	await Promise.all([
 		refreshBalances(householdId.value),
-		linkedAddress.value ? fetchHistory(linkedAddress.value) : Promise.resolve(),
+		linkedAddress.value ? fetchHistory(householdId.value) : Promise.resolve(),
 		loadNetwork(),
 	]);
 }

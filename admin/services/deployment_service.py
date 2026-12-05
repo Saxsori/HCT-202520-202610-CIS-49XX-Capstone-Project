@@ -11,8 +11,6 @@ class DeploymentApplication:
     def deploy(self, household_id, household_type, energyhub_url=None, interval=60):
         print(f"Deploying '{household_id}' ({household_type})...")
 
-        self.docker.build_image()
-        self.docker.create_network()
         self.docker.run_container(
             household_id,
             household_type,
@@ -25,7 +23,7 @@ class DockerManager:
     IMAGE_NAME = "hct-202520-202610-cis-49xx-capstone-project_household-simulator:latest"
     NETWORK_NAME = "hct-202520-202610-cis-49xx-capstone-project_energyhub-simulator-network"
     DOCKERFILE_PATH = "./simulator/dev.dockerfile"
-    DEFAULT_ENERGYHUB = f"{settings.ENERGYHUB_URL_DOCKER}/energy"
+    DEFAULT_ENERGYHUB = f"{settings.DOCKER_ENERGYHUB_URL}/energy"
 
     def _run(self, cmd, description):
         print(f">>> {description} ...")
@@ -36,36 +34,6 @@ class DockerManager:
             sys.exit(1)
 
         return result.stdout
-
-    def build_image(self):
-        check = subprocess.run(
-            f"docker image inspect {self.IMAGE_NAME} >/dev/null 2>&1",
-            shell=True,
-        )
-
-        if check.returncode == 0:
-            print("Image already exists. Skipping build.")
-            return
-
-        self._run(
-            f"docker build -t {self.IMAGE_NAME} -f {self.DOCKERFILE_PATH} ./simulator",
-            "Build Docker image",
-        )
-
-    def create_network(self):
-        check = subprocess.run(
-            f"docker network inspect {self.NETWORK_NAME} >/dev/null 2>&1",
-            shell=True,
-        )
- 
-        if check.returncode == 0:
-            print("Network already exists.")
-            return
- 
-        self._run(
-            f"docker network create {self.NETWORK_NAME}",
-            "Create Docker network",
-        )
 
     def run_container(self, household_id, household_type, energyhub_url, interval):
         container_name = f"sim_household_{household_id}"
@@ -91,7 +59,7 @@ class DockerManager:
             "-e",
             f"HOUSEHOLD_TYPE={household_type}",
             "-e",
-            f"ENERGYHUB_URL_DOCKER={energyhub_url}",
+            f"DOCKER_ENERGYHUB_URL={energyhub_url}",
             "-e",
             f"SEND_INTERVAL_SECONDS={interval}",
             self.IMAGE_NAME,

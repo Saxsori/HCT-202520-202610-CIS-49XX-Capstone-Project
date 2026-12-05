@@ -40,7 +40,6 @@ import { IonCard, IonCardContent } from '@ionic/vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useAuth } from '@/composables/useAuth';
 import { useHouseholdWebSocket } from '@/composables/useHouseholdWebSocket';
-import { useHouseholdWalletLink } from '@/composables/useHouseholdWalletLink';
 import { useSettlementHistory } from '@/composables/useSettlementHistory';
 import { useEnergySummary, type SummaryPeriod } from '@/composables/useEnergySummary';
 
@@ -61,18 +60,15 @@ const householdId = computed(() => user.value?.household_id || '');
 
 const { current: totals, previous, window, fetchSummary } = useEnergySummary();
 const { transactions, fetchHistory } = useSettlementHistory();
-const { getWalletAddressbyHousehold } = useHouseholdWalletLink();
-const { latestData } = useHouseholdWebSocket(householdId, import.meta.env.VITE_RELAYER_URL!);
+const { latestData } = useHouseholdWebSocket(householdId, import.meta.env.VITE_ENERGYHUB_WS_URL!);
 
-const linkedAddress = ref<string | null>(null);
 
 async function loadMatched() {
 	if (!householdId.value) return;
 	try {
-		linkedAddress.value ??= await getWalletAddressbyHousehold(householdId.value);
-		await fetchHistory(linkedAddress.value);
+		await fetchHistory(householdId.value);
 	} catch {
-		linkedAddress.value = null;
+		console.log("Error occured while fetching history")
 	}
 }
 

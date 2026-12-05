@@ -19,5 +19,15 @@ export default defineConfig({
 	test: {
 		globals: true,
 		environment: 'jsdom'
-	}
+	},
+	server: {
+		host: true,
+		port: 5173,
+		proxy: {
+			'/api': {
+				target: 'http://admin-dash:8000',
+			changeOrigin: true,
+		},
+	},
+},
 })

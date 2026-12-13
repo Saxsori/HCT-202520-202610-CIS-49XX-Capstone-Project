@@ -23,7 +23,7 @@
 {% if view.error %}<div class="banner-error">{{ view.error }}</div>{% endif %}
 {% for n in view.notices %}<div class="banner-warn">{{ n }}</div>{% endfor %}
 
-<form class="filters" method="get" action="/settlements">
+<form class="filters" method="get" action="/admin/settlements">
   <select name="range" id="range-select">
     {% for value, label in [('today','Today'),('7d','Last 7 days'),('30d','Last 30 days'),('month','This month'),('year','This year'),('custom','Custom…')] %}
     <option value="{{ value }}" {{ 'selected' if view.range_key == value }}>{{ label }}</option>
